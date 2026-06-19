@@ -32,7 +32,7 @@ export function SiteHeader() {
 					</Button>
 
 					<Button asChild>
-						<Link href="/onboarding">Start Demo</Link>
+						<Link href="/signup">Start Free</Link>
 					</Button>
 				</div>
 			</div>
