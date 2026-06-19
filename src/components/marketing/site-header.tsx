@@ -2,6 +2,7 @@ import Link from 'next/link';
 
 import { brand, navItems } from '@/lib/constants';
 import { Button } from '@/components/ui/button';
+import { AuthStatus } from '@/components/auth/auth-status';
 
 export function SiteHeader() {
 	return (
@@ -26,15 +27,7 @@ export function SiteHeader() {
 					))}
 				</nav>
 
-				<div className="flex items-center gap-3">
-					<Button variant="ghost" className="hidden sm:inline-flex" asChild>
-						<Link href="/login">Login</Link>
-					</Button>
-
-					<Button asChild>
-						<Link href="/signup">Start Free</Link>
-					</Button>
-				</div>
+				<AuthStatus />
 			</div>
 		</header>
 	);
