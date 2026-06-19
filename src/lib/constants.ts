@@ -23,6 +23,10 @@ export const navItems = [
 		href: '/posts',
 	},
 	{
+		label: 'Calendar',
+		href: '/calendar',
+	},
+	{
 		label: 'Pricing',
 		href: '/#pricing',
 	},
