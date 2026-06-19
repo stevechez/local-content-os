@@ -7,12 +7,8 @@ export const brand = {
 
 export const navItems = [
 	{
-		label: 'How it works',
-		href: '/#how-it-works',
-	},
-	{
-		label: 'Examples',
-		href: '/examples',
+		label: 'Dashboard',
+		href: '/dashboard',
 	},
 	{
 		label: 'Generate',
@@ -25,6 +21,10 @@ export const navItems = [
 	{
 		label: 'Calendar',
 		href: '/calendar',
+	},
+	{
+		label: 'Examples',
+		href: '/examples',
 	},
 	{
 		label: 'Pricing',

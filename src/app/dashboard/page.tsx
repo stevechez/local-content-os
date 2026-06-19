@@ -1,68 +1,35 @@
-import { CalendarDays, FileText, Sparkles } from 'lucide-react';
-
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { DashboardOverview } from '@/components/dashboard/dashboard-overview';
+import { SiteFooter } from '@/components/marketing/site-footer';
+import { SiteHeader } from '@/components/marketing/site-header';
+import { Badge } from '@/components/ui/badge';
 
 export default function DashboardPage() {
 	return (
-		<main className="min-h-screen bg-background px-6 py-8">
-			<div className="mx-auto max-w-6xl">
-				<div className="mb-8 flex items-center justify-between">
-					<div>
-						<h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-						<p className="mt-2 text-muted-foreground">
-							Create, save, and organize local business content.
-						</p>
-					</div>
+		<main className="min-h-screen bg-background text-foreground">
+			<SiteHeader />
 
-					<Button>
-						<Sparkles className="mr-2 size-4" />
-						Generate Content
-					</Button>
+			<section className="border-b bg-muted/30 px-6 py-16">
+				<div className="mx-auto max-w-5xl text-center">
+					<Badge variant="secondary" className="mb-5 rounded-full px-4 py-1.5">
+						LocalProof command center
+					</Badge>
+
+					<h1 className="text-5xl font-bold tracking-tight md:text-6xl">
+						Your local content system.
+					</h1>
+
+					<p className="mx-auto mt-6 max-w-3xl text-lg leading-8 text-muted-foreground">
+						Manage your business profile, generate content packs, review saved
+						posts, and plan your week from one simple dashboard.
+					</p>
 				</div>
+			</section>
 
-				<div className="grid gap-6 md:grid-cols-3">
-					<DashboardCard
-						title="Generated Posts"
-						value="0"
-						icon={<FileText className="size-5" />}
-					/>
+			<section className="px-6 py-12">
+				<DashboardOverview />
+			</section>
 
-					<DashboardCard
-						title="Scheduled Ideas"
-						value="0"
-						icon={<CalendarDays className="size-5" />}
-					/>
-
-					<DashboardCard
-						title="AI Credits Used"
-						value="0"
-						icon={<Sparkles className="size-5" />}
-					/>
-				</div>
-			</div>
+			<SiteFooter />
 		</main>
-	);
-}
-
-function DashboardCard({
-	title,
-	value,
-	icon,
-}: {
-	title: string;
-	value: string;
-	icon: React.ReactNode;
-}) {
-	return (
-		<Card>
-			<CardHeader className="flex flex-row items-center justify-between">
-				<CardTitle className="text-sm font-medium">{title}</CardTitle>
-				<div className="text-muted-foreground">{icon}</div>
-			</CardHeader>
-			<CardContent>
-				<div className="text-3xl font-bold">{value}</div>
-			</CardContent>
-		</Card>
 	);
 }
