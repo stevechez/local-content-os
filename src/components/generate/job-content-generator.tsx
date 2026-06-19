@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import {
 	ArrowRight,
 	CheckCircle2,
@@ -60,15 +60,33 @@ const sampleInput: JobContentInput = {
 		'This was a same-day repair for a local homeowner who needed the issue handled quickly.',
 };
 
-function getSavedBusinessProfile(): BusinessProfile {
+const BUSINESS_PROFILE_STORAGE_KEY = 'localproof-business-profile';
+
+function subscribeToBusinessProfile(callback: () => void) {
 	if (typeof window === 'undefined') {
-		return emptyProfile;
+		return () => {};
 	}
 
-	const savedProfile = window.localStorage.getItem(
-		'localproof-business-profile',
-	);
+	window.addEventListener('storage', callback);
 
+	return () => {
+		window.removeEventListener('storage', callback);
+	};
+}
+
+function getBusinessProfileSnapshot() {
+	if (typeof window === 'undefined') {
+		return null;
+	}
+
+	return window.localStorage.getItem(BUSINESS_PROFILE_STORAGE_KEY);
+}
+
+function getBusinessProfileServerSnapshot() {
+	return null;
+}
+
+function parseBusinessProfile(savedProfile: string | null): BusinessProfile {
 	if (!savedProfile) {
 		return emptyProfile;
 	}
@@ -86,11 +104,21 @@ function getSavedBusinessProfile(): BusinessProfile {
 }
 
 export function JobContentGenerator() {
-	const [profile] = useState<BusinessProfile>(() => getSavedBusinessProfile());
+	const savedProfileSnapshot = useSyncExternalStore(
+		subscribeToBusinessProfile,
+		getBusinessProfileSnapshot,
+		getBusinessProfileServerSnapshot,
+	);
+
+	const profile = useMemo(
+		() => parseBusinessProfile(savedProfileSnapshot),
+		[savedProfileSnapshot],
+	);
 	const [jobInput, setJobInput] = useState<JobContentInput>(initialInput);
 	const [contentPack, setContentPack] = useState<JobContentPack | null>(null);
 	const [copiedKey, setCopiedKey] = useState<string | null>(null);
 	const [savedPackId, setSavedPackId] = useState<string | null>(null);
+	const [error, setError] = useState<string | null>(null);
 
 	const hasBusinessProfile = useMemo(() => {
 		return Boolean(
@@ -109,18 +137,32 @@ export function JobContentGenerator() {
 	}
 
 	function handleGenerate() {
-		const pack = generateContentPack(profile, jobInput);
+		try {
+			setError(null);
 
-		setContentPack(pack);
-		setSavedPackId(null);
+			const pack = generateContentPack(profile, jobInput);
+
+			setContentPack(pack);
+			setSavedPackId(null);
+		} catch (caughtError) {
+			console.error('Failed to generate content pack:', caughtError);
+			setError('Something went wrong while generating the content pack.');
+		}
 	}
 
 	function loadSample() {
-		const pack = generateContentPack(profile, sampleInput);
+		try {
+			setError(null);
 
-		setJobInput(sampleInput);
-		setContentPack(pack);
-		setSavedPackId(null);
+			const pack = generateContentPack(profile, sampleInput);
+
+			setJobInput(sampleInput);
+			setContentPack(pack);
+			setSavedPackId(null);
+		} catch (caughtError) {
+			console.error('Failed to load sample content pack:', caughtError);
+			setError('Something went wrong while loading the sample pack.');
+		}
 	}
 
 	function handleSavePack() {
@@ -244,15 +286,26 @@ export function JobContentGenerator() {
 							/>
 						</div>
 
-						<div className="flex flex-col gap-3 border-t pt-5 sm:flex-row">
-							<Button size="lg" onClick={handleGenerate}>
-								<Sparkles className="mr-2 size-4" />
-								Generate Content Pack
-							</Button>
+						<div className="space-y-3 border-t pt-5">
+							<div className="flex flex-col gap-3 sm:flex-row">
+								<Button type="button" size="lg" onClick={handleGenerate}>
+									<Sparkles className="mr-2 size-4" />
+									Generate Content Pack
+								</Button>
 
-							<Button size="lg" variant="outline" onClick={loadSample}>
-								Load Sample
-							</Button>
+								<Button
+									type="button"
+									size="lg"
+									variant="outline"
+									onClick={loadSample}
+								>
+									Load Sample
+								</Button>
+							</div>
+
+							{error ? (
+								<p className="text-sm font-medium text-destructive">{error}</p>
+							) : null}
 						</div>
 					</CardContent>
 				</Card>
@@ -284,17 +337,24 @@ function BusinessMemoryCard({
 }) {
 	return (
 		<Card className="overflow-hidden shadow-sm">
-			<CardHeader className="border-b bg-foreground text-background">
-				<div className="flex items-center justify-between gap-4">
-					<CardTitle>Business Memory</CardTitle>
-					<Badge variant="secondary">
+			<CardHeader className="border-b bg-muted/30 p-5">
+				<div className="flex items-start justify-between gap-4">
+					<div>
+						<CardTitle className="text-xl">Business Memory</CardTitle>
+
+						<p className="mt-2 text-sm leading-6 text-muted-foreground">
+							LocalProof uses your onboarding profile to make content more
+							specific.
+						</p>
+					</div>
+
+					<Badge
+						variant={hasBusinessProfile ? 'default' : 'secondary'}
+						className="mt-0.5 shrink-0"
+					>
 						{hasBusinessProfile ? 'Loaded' : 'Missing'}
 					</Badge>
 				</div>
-
-				<p className="text-sm leading-6 text-background/70">
-					LocalProof uses your onboarding profile to make content more specific.
-				</p>
 			</CardHeader>
 
 			<CardContent className="space-y-4 p-5">
@@ -333,7 +393,7 @@ function BusinessMemoryCard({
 function MemoryItem({ label, value }: { label: string; value: string }) {
 	return (
 		<div>
-			<p className="mb-1 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+			<p className="mb-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
 				{label}
 			</p>
 			<p className="text-sm leading-6">{value || 'Not set'}</p>

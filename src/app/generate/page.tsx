@@ -1,45 +1,36 @@
-import { Sparkles } from 'lucide-react';
-
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
+import { JobContentGenerator } from '@/components/generate/job-content-generator';
+import { SiteFooter } from '@/components/marketing/site-footer';
+import { SiteHeader } from '@/components/marketing/site-header';
+import { Badge } from '@/components/ui/badge';
 
 export default function GeneratePage() {
 	return (
-		<main className="min-h-screen bg-background px-6 py-8">
-			<div className="mx-auto max-w-4xl">
-				<div className="mb-8">
-					<h1 className="text-3xl font-bold tracking-tight">
-						Generate Content
+		<main className="min-h-screen bg-background text-foreground">
+			<SiteHeader />
+
+			<section className="border-b bg-muted/30 px-6 py-16">
+				<div className="mx-auto max-w-5xl text-center">
+					<Badge variant="secondary" className="mb-5 rounded-full px-4 py-1.5">
+						Job-to-Content Pack
+					</Badge>
+
+					<h1 className="text-5xl font-bold tracking-tight md:text-6xl">
+						Turn one real job into a full content pack.
 					</h1>
-					<p className="mt-2 text-muted-foreground">
-						Paste a job note, customer review, FAQ, or service idea.
+
+					<p className="mx-auto mt-6 max-w-3xl text-lg leading-8 text-muted-foreground">
+						Describe what happened on a real job. LocalProof turns it into
+						ready-to-copy posts, scripts, FAQs, headlines, hashtags, and a
+						weekly posting plan.
 					</p>
 				</div>
+			</section>
 
-				<Card>
-					<CardHeader>
-						<CardTitle>Content Source</CardTitle>
-					</CardHeader>
+			<section className="px-6 py-12">
+				<JobContentGenerator />
+			</section>
 
-					<CardContent className="space-y-6">
-						<div className="space-y-2">
-							<Label htmlFor="source">What should we turn into content?</Label>
-							<Textarea
-								id="source"
-								placeholder="Example: We replaced a broken garage door spring for a homeowner in Aptos. Same-day service. The door was stuck halfway open..."
-								className="min-h-40"
-							/>
-						</div>
-
-						<Button>
-							<Sparkles className="mr-2 size-4" />
-							Generate Posts
-						</Button>
-					</CardContent>
-				</Card>
-			</div>
+			<SiteFooter />
 		</main>
 	);
 }

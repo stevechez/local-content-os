@@ -3,6 +3,9 @@
 import { useState } from 'react';
 import { CheckCircle2, Sparkles } from 'lucide-react';
 
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -66,6 +69,7 @@ const tones = [
 ];
 
 export function BusinessOnboardingForm() {
+	const router = useRouter();
 	const [profile, setProfile] = useState<BusinessProfile>(initialProfile);
 	const [saved, setSaved] = useState(false);
 
@@ -81,12 +85,16 @@ export function BusinessOnboardingForm() {
 	function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 
-		localStorage.setItem(
+		window.localStorage.setItem(
 			'localproof-business-profile',
 			JSON.stringify(profile),
 		);
 
 		setSaved(true);
+
+		window.setTimeout(() => {
+			router.push('/generate');
+		}, 500);
 	}
 
 	return (
@@ -240,9 +248,15 @@ export function BusinessOnboardingForm() {
 							</Button>
 
 							{saved ? (
-								<div className="flex items-center gap-2 text-sm font-medium">
-									<CheckCircle2 className="size-4" />
-									Profile saved locally
+								<div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+									<div className="flex items-center gap-2 text-sm font-medium">
+										<CheckCircle2 className="size-4" />
+										Profile saved locally. Sending you to the generator...
+									</div>
+
+									<Button variant="outline" asChild>
+										<Link href="/generate">Go to Generator</Link>
+									</Button>
 								</div>
 							) : null}
 						</div>
@@ -266,21 +280,21 @@ function BusinessProfilePreview({ profile }: { profile: BusinessProfile }) {
 		profile.preferredCta;
 
 	return (
-		<div className="lg:sticky lg:top-24 lg:self-start">
+		<div className="lg:sticky lg:top-28 lg:self-start">
 			<Card className="overflow-hidden shadow-sm">
 				<CardHeader className="border-b bg-foreground text-background">
 					<div className="flex items-center justify-between gap-4">
-						<CardTitle>AI Memory Preview</CardTitle>
+						<CardTitle>Business Profile Preview</CardTitle>
 						<Badge variant="secondary">Draft</Badge>
 					</div>
 
 					<p className="text-sm leading-6 text-background/70">
-						This is the context LocalProof will use when generating future
-						content.
+						This is the business context LocalProof will use when generating
+						your content.
 					</p>
 				</CardHeader>
 
-				<CardContent className="space-y-5 p-6">
+				<CardContent className="space-y-5 p-7">
 					{!hasProfile ? (
 						<div className="rounded-2xl border bg-muted/30 p-5">
 							<p className="text-sm leading-7 text-muted-foreground">
