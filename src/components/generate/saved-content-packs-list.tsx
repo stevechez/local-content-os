@@ -1,0 +1,345 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import {
+	CalendarDays,
+	Clipboard,
+	ClipboardCheck,
+	Plus,
+	Trash2,
+} from 'lucide-react';
+
+import {
+	deleteSavedContentPack,
+	getSavedContentPacks,
+} from '@/lib/saved-content-packs';
+import type { ContentAsset, SavedContentPack } from '@/types';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+
+export function SavedContentPacksList() {
+	const [savedPacks, setSavedPacks] = useState<SavedContentPack[]>(() =>
+		getSavedContentPacks(),
+	);
+	const [expandedPackId, setExpandedPackId] = useState<string | null>(
+		savedPacks[0]?.id ?? null,
+	);
+	const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+	function handleDelete(id: string) {
+		const nextPacks = deleteSavedContentPack(id);
+
+		setSavedPacks(nextPacks);
+
+		if (expandedPackId === id) {
+			setExpandedPackId(nextPacks[0]?.id ?? null);
+		}
+	}
+
+	async function copyText(key: string, text: string) {
+		try {
+			await navigator.clipboard.writeText(text);
+			setCopiedKey(key);
+
+			window.setTimeout(() => {
+				setCopiedKey(null);
+			}, 1600);
+		} catch {
+			setCopiedKey(null);
+		}
+	}
+
+	if (savedPacks.length === 0) {
+		return (
+			<div className="mx-auto max-w-4xl">
+				<Card className="border-dashed shadow-sm">
+					<CardContent className="flex min-h-[420px] flex-col items-center justify-center p-8 text-center">
+						<div className="mb-5 flex size-14 items-center justify-center rounded-2xl bg-muted">
+							<CalendarDays className="size-6" />
+						</div>
+
+						<h2 className="text-3xl font-bold tracking-tight">
+							No saved content packs yet.
+						</h2>
+
+						<p className="mt-4 max-w-xl text-sm leading-7 text-muted-foreground">
+							Generate a job-to-content pack, save it, and it will appear here
+							as part of your local content library.
+						</p>
+
+						<Button className="mt-6" asChild>
+							<Link href="/generate">
+								<Plus className="mr-2 size-4" />
+								Generate First Pack
+							</Link>
+						</Button>
+					</CardContent>
+				</Card>
+			</div>
+		);
+	}
+
+	const expandedPack = savedPacks.find(pack => pack.id === expandedPackId);
+
+	return (
+		<div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.85fr_1.15fr]">
+			<div className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+				<div className="flex items-center justify-between gap-4">
+					<div>
+						<h2 className="text-2xl font-bold tracking-tight">Library</h2>
+						<p className="text-sm text-muted-foreground">
+							{savedPacks.length} saved pack
+							{savedPacks.length === 1 ? '' : 's'}
+						</p>
+					</div>
+
+					<Button asChild>
+						<Link href="/generate">
+							<Plus className="mr-2 size-4" />
+							New
+						</Link>
+					</Button>
+				</div>
+
+				{savedPacks.map(pack => (
+					<button
+						key={pack.id}
+						type="button"
+						onClick={() => setExpandedPackId(pack.id)}
+						className={`w-full rounded-2xl border p-4 text-left transition hover:bg-muted/40 ${
+							expandedPackId === pack.id ? 'border-foreground bg-muted/40' : ''
+						}`}
+					>
+						<div className="mb-3 flex flex-wrap gap-2">
+							<Badge variant="secondary">{pack.industry}</Badge>
+							<Badge variant="outline">{pack.jobLocation}</Badge>
+						</div>
+
+						<p className="font-semibold">{pack.title}</p>
+
+						<p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">
+							{pack.pack.summary}
+						</p>
+
+						<p className="mt-3 text-xs text-muted-foreground">
+							Saved {new Date(pack.createdAt).toLocaleDateString()}
+						</p>
+					</button>
+				))}
+			</div>
+
+			<div>
+				{expandedPack ? (
+					<SavedPackDetail
+						pack={expandedPack}
+						copiedKey={copiedKey}
+						onCopy={copyText}
+						onDelete={() => handleDelete(expandedPack.id)}
+					/>
+				) : null}
+			</div>
+		</div>
+	);
+}
+
+function SavedPackDetail({
+	pack,
+	copiedKey,
+	onCopy,
+	onDelete,
+}: {
+	pack: SavedContentPack;
+	copiedKey: string | null;
+	onCopy: (key: string, text: string) => Promise<void>;
+	onDelete: () => void;
+}) {
+	return (
+		<div className="space-y-6">
+			<Card className="overflow-hidden shadow-sm">
+				<CardHeader className="border-b bg-muted/40">
+					<div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
+						<div>
+							<div className="mb-3 flex flex-wrap gap-2">
+								<Badge variant="secondary">{pack.industry}</Badge>
+								<Badge variant="outline">{pack.jobLocation}</Badge>
+							</div>
+
+							<CardTitle className="text-3xl">{pack.title}</CardTitle>
+
+							<p className="mt-3 text-sm leading-7 text-muted-foreground">
+								{pack.pack.summary}
+							</p>
+						</div>
+
+						<div className="flex flex-col gap-2 sm:flex-row">
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => onCopy(`${pack.id}-summary`, pack.pack.summary)}
+							>
+								{copiedKey === `${pack.id}-summary` ? (
+									<ClipboardCheck className="mr-2 size-4" />
+								) : (
+									<Clipboard className="mr-2 size-4" />
+								)}
+								Copy
+							</Button>
+
+							<Button variant="outline" size="sm" onClick={onDelete}>
+								<Trash2 className="mr-2 size-4" />
+								Delete
+							</Button>
+						</div>
+					</div>
+				</CardHeader>
+			</Card>
+
+			<div className="grid gap-5">
+				{pack.pack.assets.map(asset => (
+					<SavedAssetCard
+						key={asset.title}
+						packId={pack.id}
+						asset={asset}
+						copiedKey={copiedKey}
+						onCopy={onCopy}
+					/>
+				))}
+			</div>
+
+			<Card className="shadow-sm">
+				<CardHeader>
+					<CardTitle>Headline Options</CardTitle>
+				</CardHeader>
+
+				<CardContent className="space-y-3">
+					{pack.pack.headlines.map(headline => (
+						<div
+							key={headline}
+							className="rounded-xl border bg-muted/20 px-4 py-3 text-sm font-medium"
+						>
+							{headline}
+						</div>
+					))}
+
+					<Button
+						variant="outline"
+						onClick={() =>
+							onCopy(`${pack.id}-headlines`, pack.pack.headlines.join('\n'))
+						}
+					>
+						{copiedKey === `${pack.id}-headlines` ? (
+							<ClipboardCheck className="mr-2 size-4" />
+						) : (
+							<Clipboard className="mr-2 size-4" />
+						)}
+						Copy Headlines
+					</Button>
+				</CardContent>
+			</Card>
+
+			<Card className="shadow-sm">
+				<CardHeader>
+					<CardTitle>Hashtags</CardTitle>
+				</CardHeader>
+
+				<CardContent>
+					<div className="flex flex-wrap gap-2">
+						{pack.pack.hashtags.map(hashtag => (
+							<Badge key={hashtag} variant="secondary">
+								{hashtag}
+							</Badge>
+						))}
+					</div>
+
+					<Button
+						className="mt-5"
+						variant="outline"
+						onClick={() =>
+							onCopy(`${pack.id}-hashtags`, pack.pack.hashtags.join(' '))
+						}
+					>
+						{copiedKey === `${pack.id}-hashtags` ? (
+							<ClipboardCheck className="mr-2 size-4" />
+						) : (
+							<Clipboard className="mr-2 size-4" />
+						)}
+						Copy Hashtags
+					</Button>
+				</CardContent>
+			</Card>
+
+			<Card className="shadow-sm">
+				<CardHeader>
+					<CardTitle>5-Day Posting Plan</CardTitle>
+				</CardHeader>
+
+				<CardContent className="space-y-4">
+					{pack.pack.weeklyPlan.map(item => (
+						<div
+							key={item.day}
+							className="grid gap-3 rounded-2xl border p-4 md:grid-cols-[120px_180px_1fr]"
+						>
+							<p className="text-sm font-bold">{item.day}</p>
+							<p className="text-sm text-muted-foreground">{item.focus}</p>
+							<p className="text-sm leading-6">{item.post}</p>
+						</div>
+					))}
+				</CardContent>
+			</Card>
+		</div>
+	);
+}
+
+function SavedAssetCard({
+	packId,
+	asset,
+	copiedKey,
+	onCopy,
+}: {
+	packId: string;
+	asset: ContentAsset;
+	copiedKey: string | null;
+	onCopy: (key: string, text: string) => Promise<void>;
+}) {
+	const copyKey = `${packId}-${asset.title}`;
+
+	return (
+		<Card className="shadow-sm">
+			<CardHeader className="border-b bg-muted/30">
+				<div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
+					<div>
+						<div className="mb-2 flex flex-wrap items-center gap-2">
+							<Badge variant="outline">{asset.platform}</Badge>
+							<Badge variant="secondary">Saved</Badge>
+						</div>
+
+						<CardTitle>{asset.title}</CardTitle>
+
+						<p className="mt-2 text-sm leading-6 text-muted-foreground">
+							{asset.helperText}
+						</p>
+					</div>
+
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => onCopy(copyKey, asset.body)}
+					>
+						{copiedKey === copyKey ? (
+							<ClipboardCheck className="mr-2 size-4" />
+						) : (
+							<Clipboard className="mr-2 size-4" />
+						)}
+						Copy
+					</Button>
+				</div>
+			</CardHeader>
+
+			<CardContent className="p-5">
+				<p className="whitespace-pre-line text-sm leading-7">{asset.body}</p>
+			</CardContent>
+		</Card>
+	);
+}
