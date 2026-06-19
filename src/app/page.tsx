@@ -1,65 +1,116 @@
-import Image from "next/image";
+import {
+  ArrowRight,
+  CalendarDays,
+  ImageIcon,
+  Sparkles,
+  Upload,
+} from "lucide-react";
 
-export default function Home() {
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+
+export default function HomePage() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="min-h-screen bg-background text-foreground">
+      <section className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-6 py-8">
+        <nav className="flex items-center justify-between">
+          <div className="text-xl font-bold tracking-tight">
+            Local Content OS
+          </div>
+
+          <div className="flex items-center gap-3">
+            <Button variant="ghost">Login</Button>
+            <Button>Start Free</Button>
+          </div>
+        </nav>
+
+        <div className="grid flex-1 items-center gap-12 py-20 md:grid-cols-2">
+          <div>
+            <Badge className="mb-6" variant="secondary">
+              AI content engine for local businesses
+            </Badge>
+
+            <h1 className="max-w-3xl text-5xl font-bold tracking-tight md:text-6xl">
+              Turn one job into a week of local content.
+            </h1>
+
+            <p className="mt-6 max-w-xl text-lg leading-8 text-muted-foreground">
+              Upload a job photo, review, FAQ, or project note. Get ready-to-post
+              content for Facebook, Instagram, Google Business Profile,
+              LinkedIn, and email.
+            </p>
+
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Button size="lg">
+                Create My First Post
+                <ArrowRight className="ml-2 size-4" />
+              </Button>
+
+              <Button size="lg" variant="outline">
+                See Sample Output
+              </Button>
+            </div>
+          </div>
+
+          <Card className="shadow-sm">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Sparkles className="size-5" />
+                Content Generator
+              </CardTitle>
+            </CardHeader>
+
+            <CardContent className="space-y-4">
+              <div className="rounded-lg border bg-muted/40 p-4">
+                <div className="mb-2 flex items-center gap-2 text-sm font-medium">
+                  <Upload className="size-4" />
+                  Source
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  New garage door install. Before/after photos. Customer loved
+                  the quiet opener and same-day service.
+                </p>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <FeatureCard icon={<ImageIcon />} label="Photo Post" />
+                <FeatureCard icon={<CalendarDays />} label="7-Day Plan" />
+                <FeatureCard icon={<Sparkles />} label="AI Caption" />
+              </div>
+
+              <div className="rounded-lg border p-4">
+                <p className="text-sm font-medium">Generated Facebook Post</p>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Another same-day garage door upgrade completed in Santa Cruz.
+                  The old opener was loud, slow, and unreliable. The new setup is
+                  quiet, smooth, and ready for everyday use.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      </section>
+    </main>
+  );
+}
+
+function FeatureCard({
+  icon,
+  label,
+}: {
+  icon: React.ReactNode;
+  label: string;
+}) {
+  return (
+    <div className="rounded-lg border p-3 text-sm">
+      <div className="mb-2 text-muted-foreground [&_svg]:size-4">{icon}</div>
+      <div className="font-medium">{label}</div>
     </div>
   );
 }
