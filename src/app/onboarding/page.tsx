@@ -8,7 +8,7 @@ export default function OnboardingPage() {
 		<main className="min-h-screen bg-background text-foreground">
 			<SiteHeader />
 
-			<section className="border-b bg-muted/30 px-6 py-16">
+			<section className="border-b border-white/10 bg-white/[0.02] px-6 py-16">
 				<div className="mx-auto max-w-5xl text-center">
 					<Badge variant="secondary" className="mb-5 rounded-full px-4 py-1.5">
 						Business memory

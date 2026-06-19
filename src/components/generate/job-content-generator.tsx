@@ -200,7 +200,7 @@ export function JobContentGenerator() {
 					hasBusinessProfile={hasBusinessProfile}
 				/>
 
-				<Card className="shadow-sm">
+				<Card className="border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
 					<CardHeader>
 						<CardTitle>Job Details</CardTitle>
 						<p className="text-sm leading-6 text-muted-foreground">

@@ -166,7 +166,7 @@ export function DashboardOverview() {
 			</div>
 
 			<div className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr]">
-				<Card className="shadow-sm">
+				<Card className="border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
 					<CardHeader>
 						<CardTitle>Next best action</CardTitle>
 						<p className="text-sm leading-6 text-muted-foreground">
@@ -222,7 +222,7 @@ export function DashboardOverview() {
 					</CardContent>
 				</Card>
 
-				<Card className="shadow-sm">
+				<Card className="border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
 					<CardHeader>
 						<div className="flex items-start justify-between gap-4">
 							<div>
@@ -290,7 +290,7 @@ export function DashboardOverview() {
 				</Card>
 			</div>
 
-			<Card className="shadow-sm">
+			<Card className="border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
 				<CardHeader>
 					<CardTitle>LocalProof workflow</CardTitle>
 					<p className="text-sm leading-6 text-muted-foreground">
@@ -346,7 +346,7 @@ function StatCard({
 	icon: ReactNode;
 }) {
 	return (
-		<Card className="shadow-sm">
+		<Card className="border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
 			<CardHeader className="flex flex-row items-center justify-between space-y-0">
 				<CardTitle className="text-sm font-medium">{title}</CardTitle>
 				<div className="text-muted-foreground">{icon}</div>

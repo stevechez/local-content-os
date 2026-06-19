@@ -7,7 +7,7 @@ export default function SignupPage() {
 		<main className="min-h-screen bg-background text-foreground">
 			<SiteHeader />
 
-			<section className="border-b bg-muted/30 px-6 py-16">
+			<section className="border-b border-white/10 bg-white/[0.02] px-6 py-16">
 				<div className="mx-auto max-w-5xl text-center">
 					<h1 className="text-5xl font-bold tracking-tight md:text-6xl">
 						Start building your local content system.

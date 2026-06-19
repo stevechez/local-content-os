@@ -5,6 +5,14 @@ export const brand = {
 		'Turn job photos, reviews, FAQs, and service notes into local content that builds trust and brings in more calls.',
 };
 
+export const visualTheme = {
+	gradientText:
+		'bg-gradient-to-r from-fuchsia-400 via-rose-400 to-amber-300 bg-clip-text text-transparent',
+	glowCard:
+		'border-white/10 bg-white/[0.04] shadow-[0_0_80px_rgba(236,72,153,0.08)] backdrop-blur',
+	softPanel: 'border-white/10 bg-white/[0.03] backdrop-blur',
+};
+
 export const navItems = [
 	{
 		label: 'Dashboard',
