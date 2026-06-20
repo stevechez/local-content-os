@@ -10,13 +10,51 @@ import {
 	Trash2,
 } from 'lucide-react';
 
-import { deleteSavedContentPack } from '@/lib/saved-content-packs';
-import type { ContentAsset, SavedContentPack } from '@/types';
+import {
+	deleteSavedContentPack,
+	updateSavedContentPackStatus,
+} from '@/lib/saved-content-packs';
+import type {
+	ContentAsset,
+	ContentPackStatus,
+	SavedContentPack,
+} from '@/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 const SAVED_CONTENT_PACKS_STORAGE_KEY = 'localproof-saved-content-packs';
+
+const statusLabels: Record<ContentPackStatus, string> = {
+	draft: 'Draft',
+	ready: 'Ready',
+	scheduled: 'Scheduled',
+	published: 'Published',
+	archived: 'Archived',
+};
+
+const statusOptions: ContentPackStatus[] = [
+	'draft',
+	'ready',
+	'scheduled',
+	'published',
+	'archived',
+];
+
+type StatusFilter = ContentPackStatus | 'all';
+
+const statusFilterLabels: Record<StatusFilter, string> = {
+	all: 'All',
+	draft: 'Draft',
+	ready: 'Ready',
+	scheduled: 'Scheduled',
+	published: 'Published',
+	archived: 'Archived',
+};
+
+function getPackStatus(pack: SavedContentPack): ContentPackStatus {
+	return pack.status ?? 'draft';
+}
 
 function subscribeToSavedContentPacks(callback: () => void) {
 	if (typeof window === 'undefined') {
@@ -59,7 +97,10 @@ function parseSavedContentPacks(snapshot: string | null): SavedContentPack[] {
 			return [];
 		}
 
-		return parsedPacks as SavedContentPack[];
+		return (parsedPacks as SavedContentPack[]).map(pack => ({
+			...pack,
+			status: pack.status ?? 'draft',
+		}));
 	} catch {
 		return [];
 	}
@@ -78,10 +119,41 @@ export function SavedContentPacksList() {
 
 	const [expandedPackId, setExpandedPackId] = useState<string | null>(null);
 	const [copiedKey, setCopiedKey] = useState<string | null>(null);
+	const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+
+	const statusCounts = useMemo(() => {
+		return savedPacks.reduce(
+			(counts, pack) => {
+				const status = getPackStatus(pack);
+
+				return {
+					...counts,
+					all: counts.all + 1,
+					[status]: counts[status] + 1,
+				};
+			},
+			{
+				all: 0,
+				draft: 0,
+				ready: 0,
+				scheduled: 0,
+				published: 0,
+				archived: 0,
+			} satisfies Record<StatusFilter, number>,
+		);
+	}, [savedPacks]);
+
+	const visiblePacks = useMemo(() => {
+		if (statusFilter === 'all') {
+			return savedPacks;
+		}
+
+		return savedPacks.filter(pack => getPackStatus(pack) === statusFilter);
+	}, [savedPacks, statusFilter]);
 
 	const expandedPack =
-		savedPacks.find(pack => pack.id === expandedPackId) ??
-		savedPacks[0] ??
+		visiblePacks.find(pack => pack.id === expandedPackId) ??
+		visiblePacks[0] ??
 		null;
 
 	function handleDelete(id: string) {
@@ -90,6 +162,10 @@ export function SavedContentPacksList() {
 		if (expandedPackId === id) {
 			setExpandedPackId(null);
 		}
+	}
+
+	function handleStatusChange(id: string, status: ContentPackStatus) {
+		updateSavedContentPackStatus(id, status);
 	}
 
 	async function copyText(key: string, text: string) {
@@ -116,7 +192,7 @@ export function SavedContentPacksList() {
 					<div>
 						<h2 className="text-2xl font-bold tracking-tight">Library</h2>
 						<p className="text-sm text-muted-foreground">
-							{savedPacks.length} saved pack
+							{visiblePacks.length} of {savedPacks.length} saved pack
 							{savedPacks.length === 1 ? '' : 's'}
 						</p>
 					</div>
@@ -129,33 +205,53 @@ export function SavedContentPacksList() {
 					</Button>
 				</div>
 
-				{savedPacks.map(pack => (
-					<button
-						key={pack.id}
-						type="button"
-						onClick={() => setExpandedPackId(pack.id)}
-						className={`w-full rounded-2xl border border-white/10 p-4 text-left transition hover:bg-white/[0.04] ${
-							expandedPack?.id === pack.id
-								? 'bg-white/[0.06]'
-								: 'bg-white/[0.03]'
-						}`}
-					>
-						<div className="mb-3 flex flex-wrap gap-2">
-							<Badge variant="secondary">{pack.industry}</Badge>
-							<Badge variant="outline">{pack.jobLocation}</Badge>
-						</div>
+				<StatusFilterButtons
+					statusFilter={statusFilter}
+					statusCounts={statusCounts}
+					onChange={setStatusFilter}
+				/>
 
-						<p className="font-semibold">{pack.title}</p>
-
-						<p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">
-							{pack.pack.summary}
+				{visiblePacks.length === 0 ? (
+					<div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-6 text-center">
+						<p className="text-sm font-semibold">
+							No {statusFilterLabels[statusFilter].toLowerCase()} packs yet.
 						</p>
-
-						<p className="mt-3 text-xs text-muted-foreground">
-							Saved {new Date(pack.createdAt).toLocaleDateString()}
+						<p className="mt-2 text-sm leading-6 text-muted-foreground">
+							Change the filter or move a saved pack into this status.
 						</p>
-					</button>
-				))}
+					</div>
+				) : (
+					visiblePacks.map(pack => (
+						<button
+							key={pack.id}
+							type="button"
+							onClick={() => setExpandedPackId(pack.id)}
+							className={`w-full rounded-2xl border border-white/10 p-4 text-left transition hover:bg-white/[0.04] ${
+								expandedPack?.id === pack.id
+									? 'bg-white/[0.06]'
+									: 'bg-white/[0.03]'
+							}`}
+						>
+							<div className="mb-3 flex flex-wrap gap-2">
+								<Badge variant="default">
+									{statusLabels[getPackStatus(pack)]}
+								</Badge>
+								<Badge variant="secondary">{pack.industry}</Badge>
+								<Badge variant="outline">{pack.jobLocation}</Badge>
+							</div>
+
+							<p className="font-semibold">{pack.title}</p>
+
+							<p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">
+								{pack.pack.summary}
+							</p>
+
+							<p className="mt-3 text-xs text-muted-foreground">
+								Saved {new Date(pack.createdAt).toLocaleDateString()}
+							</p>
+						</button>
+					))
+				)}
 			</div>
 
 			<div>
@@ -165,6 +261,9 @@ export function SavedContentPacksList() {
 						copiedKey={copiedKey}
 						onCopy={copyText}
 						onDelete={() => handleDelete(expandedPack.id)}
+						onStatusChange={(status: ContentPackStatus) =>
+							handleStatusChange(expandedPack.id, status)
+						}
 					/>
 				) : null}
 			</div>
@@ -207,11 +306,13 @@ function SavedPackDetail({
 	copiedKey,
 	onCopy,
 	onDelete,
+	onStatusChange,
 }: {
 	pack: SavedContentPack;
 	copiedKey: string | null;
 	onCopy: (key: string, text: string) => Promise<void>;
 	onDelete: () => void;
+	onStatusChange: (status: ContentPackStatus) => void;
 }) {
 	return (
 		<div className="space-y-6">
@@ -220,6 +321,9 @@ function SavedPackDetail({
 					<div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
 						<div>
 							<div className="mb-3 flex flex-wrap gap-2">
+								<Badge variant="default">
+									{statusLabels[getPackStatus(pack)]}
+								</Badge>
 								<Badge variant="secondary">{pack.industry}</Badge>
 								<Badge variant="outline">{pack.jobLocation}</Badge>
 							</div>
@@ -229,6 +333,26 @@ function SavedPackDetail({
 							<p className="mt-3 text-sm leading-7 text-muted-foreground">
 								{pack.pack.summary}
 							</p>
+
+							<div className="mt-5 space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+								<div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+									<div>
+										<p className="text-sm font-semibold">Workflow Status</p>
+										<p className="mt-1 text-xs text-muted-foreground">
+											Move this content pack through your publishing workflow.
+										</p>
+									</div>
+
+									<Badge variant="default">
+										{statusLabels[getPackStatus(pack)]}
+									</Badge>
+								</div>
+
+								<StatusButtons
+									status={getPackStatus(pack)}
+									onChange={onStatusChange}
+								/>
+							</div>
 						</div>
 
 						<div className="flex flex-col gap-2 sm:flex-row">
@@ -346,6 +470,63 @@ function SavedPackDetail({
 					))}
 				</CardContent>
 			</Card>
+		</div>
+	);
+}
+
+function StatusFilterButtons({
+	statusFilter,
+	statusCounts,
+	onChange,
+}: {
+	statusFilter: StatusFilter;
+	statusCounts: Record<StatusFilter, number>;
+	onChange: (statusFilter: StatusFilter) => void;
+}) {
+	const filters: StatusFilter[] = ['all', ...statusOptions];
+
+	return (
+		<div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+			<div className="flex flex-wrap gap-2">
+				{filters.map(filter => (
+					<Button
+						key={filter}
+						type="button"
+						size="sm"
+						variant={statusFilter === filter ? 'default' : 'outline'}
+						onClick={() => onChange(filter)}
+					>
+						{statusFilterLabels[filter]}
+						<span className="ml-2 rounded-full bg-white/10 px-2 py-0.5 text-xs">
+							{statusCounts[filter]}
+						</span>
+					</Button>
+				))}
+			</div>
+		</div>
+	);
+}
+
+function StatusButtons({
+	status,
+	onChange,
+}: {
+	status: ContentPackStatus;
+	onChange: (status: ContentPackStatus) => void;
+}) {
+	return (
+		<div className="flex flex-wrap gap-2">
+			{statusOptions.map(option => (
+				<Button
+					key={option}
+					type="button"
+					size="sm"
+					variant={status === option ? 'default' : 'outline'}
+					onClick={() => onChange(option)}
+				>
+					{statusLabels[option]}
+				</Button>
+			))}
 		</div>
 	);
 }

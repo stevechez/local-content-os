@@ -53,6 +53,7 @@ export type SavedContentPack = {
 	businessName: string;
 	serviceArea: string;
 	jobTitle: string;
+	status: ContentPackStatus;
 };
 
 export type ContextItemType =
@@ -75,3 +76,10 @@ export type ContextItem = {
 	createdAt: string;
 	updatedAt: string;
 };
+
+export type ContentPackStatus =
+	| 'draft'
+	| 'ready'
+	| 'scheduled'
+	| 'published'
+	| 'archived';
