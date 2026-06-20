@@ -13,9 +13,14 @@ import {
 
 import { generateContentPack } from '@/lib/generate-content-pack';
 import { saveContentPack } from '@/lib/saved-content-packs';
+import {
+	CONTEXT_VAULT_STORAGE_KEY,
+	contextTypeLabels,
+} from '@/lib/context-vault-storage';
 import type {
 	BusinessProfile,
 	ContentAsset,
+	ContextItem,
 	JobContentInput,
 	JobContentPack,
 } from '@/types';
@@ -105,6 +110,50 @@ function parseBusinessProfile(savedProfile: string | null): BusinessProfile {
 	}
 }
 
+function subscribeToContextVault(callback: () => void) {
+	if (typeof window === 'undefined') {
+		return () => {};
+	}
+
+	window.addEventListener('storage', callback);
+	window.addEventListener('localproof-context-vault-updated', callback);
+
+	return () => {
+		window.removeEventListener('storage', callback);
+		window.removeEventListener('localproof-context-vault-updated', callback);
+	};
+}
+
+function getContextVaultSnapshot() {
+	if (typeof window === 'undefined') {
+		return null;
+	}
+
+	return window.localStorage.getItem(CONTEXT_VAULT_STORAGE_KEY);
+}
+
+function getContextVaultServerSnapshot() {
+	return null;
+}
+
+function parseEnabledContextItems(snapshot: string | null): ContextItem[] {
+	if (!snapshot) {
+		return [];
+	}
+
+	try {
+		const parsedItems = JSON.parse(snapshot);
+
+		if (!Array.isArray(parsedItems)) {
+			return [];
+		}
+
+		return (parsedItems as ContextItem[]).filter(item => item.enabled);
+	} catch {
+		return [];
+	}
+}
+
 export function JobContentGenerator() {
 	const savedProfileSnapshot = useSyncExternalStore(
 		subscribeToBusinessProfile,
@@ -112,10 +161,21 @@ export function JobContentGenerator() {
 		getBusinessProfileServerSnapshot,
 	);
 
+	const contextVaultSnapshot = useSyncExternalStore(
+		subscribeToContextVault,
+		getContextVaultSnapshot,
+		getContextVaultServerSnapshot,
+	);
+
 	const profile = useMemo(
 		() => parseBusinessProfile(savedProfileSnapshot),
 		[savedProfileSnapshot],
 	);
+
+	const enabledContextItems = useMemo(() => {
+		return parseEnabledContextItems(contextVaultSnapshot);
+	}, [contextVaultSnapshot]);
+
 	const [jobInput, setJobInput] = useState<JobContentInput>(initialInput);
 	const [contentPack, setContentPack] = useState<JobContentPack | null>(null);
 	const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -201,6 +261,8 @@ export function JobContentGenerator() {
 					profile={profile}
 					hasBusinessProfile={hasBusinessProfile}
 				/>
+
+				<ContextMemoryCard enabledContextItems={enabledContextItems} />
 
 				<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
 					<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
@@ -319,6 +381,7 @@ export function JobContentGenerator() {
 						pack={contentPack}
 						copiedKey={copiedKey}
 						savedPackId={savedPackId}
+						enabledContextItems={enabledContextItems}
 						onCopy={copyText}
 						onSave={handleSavePack}
 					/>
@@ -429,21 +492,176 @@ function EmptyOutputState({ onLoadSample }: { onLoadSample: () => void }) {
 	);
 }
 
+function ContextMemoryCard({
+	enabledContextItems,
+}: {
+	enabledContextItems: ContextItem[];
+}) {
+	const visibleItems = enabledContextItems.slice(0, 4);
+	const hiddenCount = Math.max(
+		enabledContextItems.length - visibleItems.length,
+		0,
+	);
+
+	return (
+		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
+				<div className="flex items-start justify-between gap-4">
+					<div>
+						<CardTitle className="text-xl">Active Context</CardTitle>
+
+						<p className="mt-2 text-sm leading-6 text-muted-foreground">
+							Enabled Context Vault items are ready to guide this content pack.
+						</p>
+					</div>
+
+					<Badge
+						variant={enabledContextItems.length > 0 ? 'default' : 'secondary'}
+						className="mt-0.5 shrink-0"
+					>
+						{enabledContextItems.length}
+					</Badge>
+				</div>
+			</CardHeader>
+
+			<CardContent className="space-y-4 p-5">
+				{enabledContextItems.length === 0 ? (
+					<div className="space-y-4">
+						<p className="text-sm leading-7 text-muted-foreground">
+							No active context yet. Add brand rules, offers, FAQs, reviews, or
+							platform instructions in the Context Vault.
+						</p>
+
+						<Button variant="outline" className="w-full" asChild>
+							<Link href="/context">
+								Add Context
+								<ArrowRight className="ml-2 size-4" />
+							</Link>
+						</Button>
+					</div>
+				) : (
+					<>
+						<div className="space-y-3">
+							{visibleItems.map(item => (
+								<div
+									key={item.id}
+									className="rounded-2xl border border-white/10 bg-white/[0.03] p-4"
+								>
+									<div className="mb-2 flex flex-wrap items-center gap-2">
+										<Badge variant="secondary">
+											{contextTypeLabels[item.type]}
+										</Badge>
+										<Badge variant="outline">On</Badge>
+									</div>
+
+									<p className="text-sm font-semibold">{item.title}</p>
+									<p className="mt-2 line-clamp-2 text-xs leading-6 text-muted-foreground">
+										{item.body}
+									</p>
+								</div>
+							))}
+						</div>
+
+						{hiddenCount > 0 ? (
+							<p className="text-xs text-muted-foreground">
+								+ {hiddenCount} more active context item
+								{hiddenCount === 1 ? '' : 's'}
+							</p>
+						) : null}
+
+						<Button variant="outline" className="w-full" asChild>
+							<Link href="/context">Manage Context Vault</Link>
+						</Button>
+					</>
+				)}
+			</CardContent>
+		</Card>
+	);
+}
+
+function ActiveContextCard({
+	enabledContextItems,
+}: {
+	enabledContextItems: ContextItem[];
+}) {
+	if (enabledContextItems.length === 0) {
+		return (
+			<Card className="overflow-hidden border-white/10 bg-white/[0.03] shadow-sm backdrop-blur">
+				<CardContent className="p-5">
+					<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+						<div>
+							<p className="font-semibold">No Context Vault items active</p>
+							<p className="mt-1 text-sm leading-6 text-muted-foreground">
+								This pack was generated from the business profile and job
+								details only.
+							</p>
+						</div>
+
+						<Button variant="outline" asChild>
+							<Link href="/context">Add Context</Link>
+						</Button>
+					</div>
+				</CardContent>
+			</Card>
+		);
+	}
+
+	return (
+		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
+				<div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+					<div>
+						<CardTitle>Context Used</CardTitle>
+						<p className="mt-2 text-sm leading-6 text-muted-foreground">
+							These enabled Context Vault items were active while generating
+							this pack.
+						</p>
+					</div>
+
+					<Badge variant="secondary">{enabledContextItems.length} active</Badge>
+				</div>
+			</CardHeader>
+
+			<CardContent className="space-y-3 p-5">
+				{enabledContextItems.map(item => (
+					<div
+						key={item.id}
+						className="rounded-2xl border border-white/10 bg-white/[0.03] p-4"
+					>
+						<div className="mb-2 flex flex-wrap gap-2">
+							<Badge variant="secondary">{contextTypeLabels[item.type]}</Badge>
+							<Badge variant="outline">Enabled</Badge>
+						</div>
+
+						<p className="font-semibold">{item.title}</p>
+						<p className="mt-2 whitespace-pre-line text-sm leading-7 text-muted-foreground">
+							{item.body}
+						</p>
+					</div>
+				))}
+			</CardContent>
+		</Card>
+	);
+}
+
 function GeneratedContentPack({
 	pack,
 	copiedKey,
 	savedPackId,
+	enabledContextItems,
 	onCopy,
 	onSave,
 }: {
 	pack: JobContentPack;
 	copiedKey: string | null;
 	savedPackId: string | null;
+	enabledContextItems: ContextItem[];
 	onCopy: (key: string, text: string) => Promise<void>;
 	onSave: () => void;
 }) {
 	return (
 		<div className="space-y-6">
+			<ActiveContextCard enabledContextItems={enabledContextItems} />
 			<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
 				<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
 					<div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
