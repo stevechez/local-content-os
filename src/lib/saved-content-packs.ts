@@ -57,6 +57,7 @@ export function saveContentPack({
 	const savedPack: SavedContentPack = {
 		id: createId(),
 		createdAt: new Date().toISOString(),
+		updatedAt: new Date().toISOString(),
 		title:
 			input.jobTitle.trim() || pack.headlines[0] || 'Untitled Content Pack',
 		businessName: profile.businessName || 'Local business',
@@ -74,6 +75,8 @@ export function saveContentPack({
 		JSON.stringify([savedPack, ...savedPacks]),
 	);
 
+	window.dispatchEvent(new Event('localproof-saved-content-packs-updated'));
+
 	return savedPack;
 }
 
@@ -83,6 +86,8 @@ export function deleteSavedContentPack(id: string) {
 	const nextPacks = savedPacks.filter(pack => pack.id !== id);
 
 	window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextPacks));
+
+	window.dispatchEvent(new Event('localproof-saved-content-packs-updated'));
 
 	return nextPacks;
 }

@@ -50,6 +50,9 @@ export type SavedContentPack = {
 	industry: string;
 	jobLocation: string;
 	title: string;
+	businessName: string;
+	serviceArea: string;
+	jobTitle: string;
 };
 
 export type ContextItemType =

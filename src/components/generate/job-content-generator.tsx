@@ -11,6 +11,13 @@ import {
 	Sparkles,
 } from 'lucide-react';
 
+import {
+	contentRemixActions,
+	remixContentPack,
+	type ContentRemixAction,
+} from '@/lib/remix-content-pack';
+import { toast } from 'sonner';
+
 import { generateContentPack } from '@/lib/generate-content-pack';
 import { saveContentPack } from '@/lib/saved-content-packs';
 import {
@@ -181,6 +188,7 @@ export function JobContentGenerator() {
 	const [generatedContextItems, setGeneratedContextItems] = useState<
 		ContextItem[]
 	>([]);
+	const [remixHistory, setRemixHistory] = useState<ContentRemixAction[]>([]);
 	const [copiedKey, setCopiedKey] = useState<string | null>(null);
 	const [savedPackId, setSavedPackId] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -210,6 +218,7 @@ export function JobContentGenerator() {
 			setContentPack(pack);
 			setGeneratedContextItems(enabledContextItems);
 			setSavedPackId(null);
+			setRemixHistory([]);
 		} catch (caughtError) {
 			console.error('Failed to generate content pack:', caughtError);
 			setError('Something went wrong while generating the content pack.');
@@ -231,10 +240,39 @@ export function JobContentGenerator() {
 			setJobInput(sampleInput);
 			setContentPack(pack);
 			setSavedPackId(null);
+			setRemixHistory([]);
 		} catch (caughtError) {
 			console.error('Failed to load sample content pack:', caughtError);
 			setError('Something went wrong while loading the sample pack.');
 		}
+	}
+
+	function handleRemix(action: ContentRemixAction) {
+		if (!contentPack) {
+			return;
+		}
+
+		const remixedPack = remixContentPack({
+			pack: contentPack,
+			profile,
+			input: jobInput,
+			contextItems: generatedContextItems,
+			action,
+		});
+
+		setContentPack(remixedPack);
+		setSavedPackId(null);
+		setRemixHistory((current: ContentRemixAction[]) =>
+			[action, ...current].slice(0, 5),
+		);
+
+		const actionLabel =
+			contentRemixActions.find(remixAction => remixAction.id === action)
+				?.label ?? 'Content remixed';
+
+		toast.success(actionLabel, {
+			description: 'Your content pack was updated.',
+		});
 	}
 
 	function handleSavePack() {
@@ -392,8 +430,10 @@ export function JobContentGenerator() {
 						copiedKey={copiedKey}
 						savedPackId={savedPackId}
 						enabledContextItems={generatedContextItems}
+						remixHistory={remixHistory}
 						onCopy={copyText}
 						onSave={handleSavePack}
+						onRemix={handleRemix}
 					/>
 				) : (
 					<EmptyOutputState onLoadSample={loadSample} />
@@ -654,24 +694,103 @@ function ActiveContextCard({
 	);
 }
 
+function RemixControls({
+	remixHistory,
+	onRemix,
+}: {
+	remixHistory: ContentRemixAction[];
+	onRemix: (action: ContentRemixAction) => void;
+}) {
+	return (
+		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
+				<div className="flex flex-col justify-between gap-3 md:flex-row md:items-start">
+					<div>
+						<CardTitle>Remix This Pack</CardTitle>
+						<p className="mt-2 text-sm leading-6 text-muted-foreground">
+							Refine the generated content without starting over.
+						</p>
+					</div>
+
+					{remixHistory.length > 0 ? (
+						<Badge variant="secondary">
+							{remixHistory.length} remix
+							{remixHistory.length === 1 ? '' : 'es'}
+						</Badge>
+					) : null}
+				</div>
+			</CardHeader>
+
+			<CardContent className="space-y-5 p-5">
+				<div className="grid gap-3 md:grid-cols-2">
+					{contentRemixActions.map(action => (
+						<Button
+							key={action.id}
+							type="button"
+							variant="outline"
+							className="h-auto justify-start whitespace-normal rounded-2xl p-4 text-left"
+							onClick={() => onRemix(action.id)}
+						>
+							<div>
+								<p className="font-semibold">{action.label}</p>
+								<p className="mt-1 text-xs leading-5 text-muted-foreground">
+									{action.description}
+								</p>
+							</div>
+						</Button>
+					))}
+				</div>
+
+				{remixHistory.length > 0 ? (
+					<div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+						<p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+							Recent remix actions
+						</p>
+
+						<div className="flex flex-wrap gap-2">
+							{remixHistory.map((action, index) => {
+								const actionLabel =
+									contentRemixActions.find(
+										remixAction => remixAction.id === action,
+									)?.label ?? action;
+
+								return (
+									<Badge key={`${action}-${index}`} variant="secondary">
+										{actionLabel}
+									</Badge>
+								);
+							})}
+						</div>
+					</div>
+				) : null}
+			</CardContent>
+		</Card>
+	);
+}
+
 function GeneratedContentPack({
 	pack,
 	copiedKey,
 	savedPackId,
 	enabledContextItems,
+	remixHistory,
 	onCopy,
 	onSave,
+	onRemix,
 }: {
 	pack: JobContentPack;
 	copiedKey: string | null;
 	savedPackId: string | null;
 	enabledContextItems: ContextItem[];
+	remixHistory: ContentRemixAction[];
 	onCopy: (key: string, text: string) => Promise<void>;
 	onSave: () => void;
+	onRemix: (action: ContentRemixAction) => void;
 }) {
 	return (
 		<div className="space-y-6">
 			<ActiveContextCard enabledContextItems={enabledContextItems} />
+			<RemixControls remixHistory={remixHistory} onRemix={onRemix} />
 			<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
 				<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
 					<div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
@@ -822,8 +941,8 @@ function ContentAssetCard({
 	onCopy: () => Promise<void>;
 }) {
 	return (
-		<Card className="shadow-sm">
-			<CardHeader className="border-b bg-muted/30">
+		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
 				<div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
 					<div>
 						<div className="mb-2 flex flex-wrap items-center gap-2">

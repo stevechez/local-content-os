@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import {
 	CalendarDays,
 	Clipboard,
@@ -10,31 +10,85 @@ import {
 	Trash2,
 } from 'lucide-react';
 
-import {
-	deleteSavedContentPack,
-	getSavedContentPacks,
-} from '@/lib/saved-content-packs';
+import { deleteSavedContentPack } from '@/lib/saved-content-packs';
 import type { ContentAsset, SavedContentPack } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
+const SAVED_CONTENT_PACKS_STORAGE_KEY = 'localproof-saved-content-packs';
+
+function subscribeToSavedContentPacks(callback: () => void) {
+	if (typeof window === 'undefined') {
+		return () => {};
+	}
+
+	window.addEventListener('storage', callback);
+	window.addEventListener('localproof-saved-content-packs-updated', callback);
+
+	return () => {
+		window.removeEventListener('storage', callback);
+		window.removeEventListener(
+			'localproof-saved-content-packs-updated',
+			callback,
+		);
+	};
+}
+
+function getSavedContentPacksSnapshot() {
+	if (typeof window === 'undefined') {
+		return null;
+	}
+
+	return window.localStorage.getItem(SAVED_CONTENT_PACKS_STORAGE_KEY);
+}
+
+function getSavedContentPacksServerSnapshot() {
+	return null;
+}
+
+function parseSavedContentPacks(snapshot: string | null): SavedContentPack[] {
+	if (!snapshot) {
+		return [];
+	}
+
+	try {
+		const parsedPacks = JSON.parse(snapshot);
+
+		if (!Array.isArray(parsedPacks)) {
+			return [];
+		}
+
+		return parsedPacks as SavedContentPack[];
+	} catch {
+		return [];
+	}
+}
+
 export function SavedContentPacksList() {
-	const [savedPacks, setSavedPacks] = useState<SavedContentPack[]>(() =>
-		getSavedContentPacks(),
+	const savedPacksSnapshot = useSyncExternalStore(
+		subscribeToSavedContentPacks,
+		getSavedContentPacksSnapshot,
+		getSavedContentPacksServerSnapshot,
 	);
-	const [expandedPackId, setExpandedPackId] = useState<string | null>(
-		savedPacks[0]?.id ?? null,
-	);
+
+	const savedPacks = useMemo(() => {
+		return parseSavedContentPacks(savedPacksSnapshot);
+	}, [savedPacksSnapshot]);
+
+	const [expandedPackId, setExpandedPackId] = useState<string | null>(null);
 	const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-	function handleDelete(id: string) {
-		const nextPacks = deleteSavedContentPack(id);
+	const expandedPack =
+		savedPacks.find(pack => pack.id === expandedPackId) ??
+		savedPacks[0] ??
+		null;
 
-		setSavedPacks(nextPacks);
+	function handleDelete(id: string) {
+		deleteSavedContentPack(id);
 
 		if (expandedPackId === id) {
-			setExpandedPackId(nextPacks[0]?.id ?? null);
+			setExpandedPackId(null);
 		}
 	}
 
@@ -52,36 +106,8 @@ export function SavedContentPacksList() {
 	}
 
 	if (savedPacks.length === 0) {
-		return (
-			<div className="mx-auto max-w-4xl">
-				<Card className="border-dashed shadow-sm">
-					<CardContent className="flex min-h-[420px] flex-col items-center justify-center p-8 text-center">
-						<div className="mb-5 flex size-14 items-center justify-center rounded-2xl bg-muted">
-							<CalendarDays className="size-6" />
-						</div>
-
-						<h2 className="text-3xl font-bold tracking-tight">
-							No saved content packs yet.
-						</h2>
-
-						<p className="mt-4 max-w-xl text-sm leading-7 text-muted-foreground">
-							Generate a job-to-content pack, save it, and it will appear here
-							as part of your local content library.
-						</p>
-
-						<Button className="mt-6" asChild>
-							<Link href="/generate">
-								<Plus className="mr-2 size-4" />
-								Generate First Pack
-							</Link>
-						</Button>
-					</CardContent>
-				</Card>
-			</div>
-		);
+		return <EmptySavedPacksState />;
 	}
-
-	const expandedPack = savedPacks.find(pack => pack.id === expandedPackId);
 
 	return (
 		<div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.85fr_1.15fr]">
@@ -108,8 +134,10 @@ export function SavedContentPacksList() {
 						key={pack.id}
 						type="button"
 						onClick={() => setExpandedPackId(pack.id)}
-						className={`w-full rounded-2xl border p-4 text-left transition hover:bg-muted/40 ${
-							expandedPackId === pack.id ? 'border-foreground bg-muted/40' : ''
+						className={`w-full rounded-2xl border border-white/10 p-4 text-left transition hover:bg-white/[0.04] ${
+							expandedPack?.id === pack.id
+								? 'bg-white/[0.06]'
+								: 'bg-white/[0.03]'
 						}`}
 					>
 						<div className="mb-3 flex flex-wrap gap-2">
@@ -144,6 +172,36 @@ export function SavedContentPacksList() {
 	);
 }
 
+function EmptySavedPacksState() {
+	return (
+		<div className="mx-auto max-w-4xl">
+			<Card className="border-dashed border-white/10 bg-white/[0.03] shadow-sm backdrop-blur">
+				<CardContent className="flex min-h-[420px] flex-col items-center justify-center p-8 text-center">
+					<div className="mb-5 flex size-14 items-center justify-center rounded-2xl bg-white/[0.04]">
+						<CalendarDays className="size-6" />
+					</div>
+
+					<h2 className="text-3xl font-bold tracking-tight">
+						No saved content packs yet.
+					</h2>
+
+					<p className="mt-4 max-w-xl text-sm leading-7 text-muted-foreground">
+						Generate a job-to-content pack, save it, and it will appear here as
+						part of your local content library.
+					</p>
+
+					<Button className="mt-6" asChild>
+						<Link href="/generate">
+							<Plus className="mr-2 size-4" />
+							Generate First Pack
+						</Link>
+					</Button>
+				</CardContent>
+			</Card>
+		</div>
+	);
+}
+
 function SavedPackDetail({
 	pack,
 	copiedKey,
@@ -157,8 +215,8 @@ function SavedPackDetail({
 }) {
 	return (
 		<div className="space-y-6">
-			<Card className="overflow-hidden shadow-sm">
-				<CardHeader className="border-b bg-muted/40">
+			<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+				<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
 					<div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
 						<div>
 							<div className="mb-3 flex flex-wrap gap-2">
@@ -208,8 +266,8 @@ function SavedPackDetail({
 				))}
 			</div>
 
-			<Card className="shadow-sm">
-				<CardHeader>
+			<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+				<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
 					<CardTitle>Headline Options</CardTitle>
 				</CardHeader>
 
@@ -217,7 +275,7 @@ function SavedPackDetail({
 					{pack.pack.headlines.map(headline => (
 						<div
 							key={headline}
-							className="rounded-xl border bg-muted/20 px-4 py-3 text-sm font-medium"
+							className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm font-medium"
 						>
 							{headline}
 						</div>
@@ -239,8 +297,8 @@ function SavedPackDetail({
 				</CardContent>
 			</Card>
 
-			<Card className="shadow-sm">
-				<CardHeader>
+			<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+				<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
 					<CardTitle>Hashtags</CardTitle>
 				</CardHeader>
 
@@ -270,8 +328,8 @@ function SavedPackDetail({
 				</CardContent>
 			</Card>
 
-			<Card className="shadow-sm">
-				<CardHeader>
+			<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+				<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
 					<CardTitle>5-Day Posting Plan</CardTitle>
 				</CardHeader>
 
@@ -279,7 +337,7 @@ function SavedPackDetail({
 					{pack.pack.weeklyPlan.map(item => (
 						<div
 							key={item.day}
-							className="grid gap-3 rounded-2xl border p-4 md:grid-cols-[120px_180px_1fr]"
+							className="grid gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 md:grid-cols-[120px_180px_1fr]"
 						>
 							<p className="text-sm font-bold">{item.day}</p>
 							<p className="text-sm text-muted-foreground">{item.focus}</p>
@@ -306,8 +364,8 @@ function SavedAssetCard({
 	const copyKey = `${packId}-${asset.title}`;
 
 	return (
-		<Card className="shadow-sm">
-			<CardHeader className="border-b bg-muted/30">
+		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
 				<div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
 					<div>
 						<div className="mb-2 flex flex-wrap items-center gap-2">
