@@ -4,22 +4,26 @@ import Link from 'next/link';
 import { useMemo, useSyncExternalStore } from 'react';
 import {
 	ArrowRight,
-	Building2,
-	CalendarDays,
 	CheckCircle2,
+	Circle,
 	FileText,
-	Plus,
+	FolderOpen,
+	Layers3,
+	RotateCcw,
 	Sparkles,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
 
-import type { BusinessProfile, SavedContentPack } from '@/types';
+import {
+	CONTEXT_VAULT_STORAGE_KEY,
+	contextTypeLabels,
+} from '@/lib/context-vault-storage';
+import type { BusinessProfile, ContextItem, SavedContentPack } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 const BUSINESS_PROFILE_STORAGE_KEY = 'localproof-business-profile';
-const SAVED_PACKS_STORAGE_KEY = 'localproof-saved-content-packs';
+const SAVED_CONTENT_PACKS_STORAGE_KEY = 'localproof-saved-content-packs';
 
 const emptyProfile: BusinessProfile = {
 	businessName: '',
@@ -33,36 +37,65 @@ const emptyProfile: BusinessProfile = {
 	wordsToAvoid: '',
 };
 
-function subscribeToStorage(callback: () => void) {
+function subscribeToLocalProofStorage(callback: () => void) {
 	if (typeof window === 'undefined') {
 		return () => {};
 	}
 
 	window.addEventListener('storage', callback);
+	window.addEventListener('localproof-business-profile-updated', callback);
+	window.addEventListener('localproof-context-vault-updated', callback);
+	window.addEventListener('localproof-saved-content-packs-updated', callback);
 
 	return () => {
 		window.removeEventListener('storage', callback);
+		window.removeEventListener('localproof-business-profile-updated', callback);
+		window.removeEventListener('localproof-context-vault-updated', callback);
+		window.removeEventListener(
+			'localproof-saved-content-packs-updated',
+			callback,
+		);
 	};
 }
 
-function getBusinessProfileSnapshot() {
+function getStorageSnapshot() {
 	if (typeof window === 'undefined') {
-		return null;
+		return JSON.stringify({
+			profile: null,
+			context: null,
+			packs: null,
+		});
 	}
 
-	return window.localStorage.getItem(BUSINESS_PROFILE_STORAGE_KEY);
+	return JSON.stringify({
+		profile: window.localStorage.getItem(BUSINESS_PROFILE_STORAGE_KEY),
+		context: window.localStorage.getItem(CONTEXT_VAULT_STORAGE_KEY),
+		packs: window.localStorage.getItem(SAVED_CONTENT_PACKS_STORAGE_KEY),
+	});
 }
 
-function getSavedPacksSnapshot() {
-	if (typeof window === 'undefined') {
-		return null;
+function getStorageServerSnapshot() {
+	return JSON.stringify({
+		profile: null,
+		context: null,
+		packs: null,
+	});
+}
+
+function parseSnapshot(snapshot: string) {
+	try {
+		return JSON.parse(snapshot) as {
+			profile: string | null;
+			context: string | null;
+			packs: string | null;
+		};
+	} catch {
+		return {
+			profile: null,
+			context: null,
+			packs: null,
+		};
 	}
-
-	return window.localStorage.getItem(SAVED_PACKS_STORAGE_KEY);
-}
-
-function getServerSnapshot() {
-	return null;
 }
 
 function parseBusinessProfile(snapshot: string | null): BusinessProfile {
@@ -82,369 +115,520 @@ function parseBusinessProfile(snapshot: string | null): BusinessProfile {
 	}
 }
 
+function parseContextItems(snapshot: string | null): ContextItem[] {
+	if (!snapshot) {
+		return [];
+	}
+
+	try {
+		const parsedItems = JSON.parse(snapshot);
+
+		if (!Array.isArray(parsedItems)) {
+			return [];
+		}
+
+		return parsedItems as ContextItem[];
+	} catch {
+		return [];
+	}
+}
+
 function parseSavedPacks(snapshot: string | null): SavedContentPack[] {
 	if (!snapshot) {
 		return [];
 	}
 
 	try {
-		const parsed = JSON.parse(snapshot);
+		const parsedPacks = JSON.parse(snapshot);
 
-		if (!Array.isArray(parsed)) {
+		if (!Array.isArray(parsedPacks)) {
 			return [];
 		}
 
-		return parsed as SavedContentPack[];
+		return parsedPacks as SavedContentPack[];
 	} catch {
 		return [];
 	}
 }
 
-export function DashboardOverview() {
-	const profileSnapshot = useSyncExternalStore(
-		subscribeToStorage,
-		getBusinessProfileSnapshot,
-		getServerSnapshot,
-	);
-
-	const savedPacksSnapshot = useSyncExternalStore(
-		subscribeToStorage,
-		getSavedPacksSnapshot,
-		getServerSnapshot,
-	);
-
-	const profile = useMemo(
-		() => parseBusinessProfile(profileSnapshot),
-		[profileSnapshot],
-	);
-
-	const savedPacks = useMemo(
-		() => parseSavedPacks(savedPacksSnapshot),
-		[savedPacksSnapshot],
-	);
-
-	const hasBusinessProfile = Boolean(
+function hasBusinessProfile(profile: BusinessProfile) {
+	return Boolean(
 		profile.businessName ||
 		profile.industry ||
 		profile.serviceArea ||
 		profile.mainServices,
 	);
+}
 
-	const calendarItemCount = savedPacks.reduce((total, savedPack) => {
-		return total + savedPack.pack.weeklyPlan.length;
-	}, 0);
+function getPackTitle(pack: SavedContentPack) {
+	return (
+		pack.title ||
+		pack.input.jobTitle ||
+		pack.pack.headlines[0] ||
+		'Untitled Pack'
+	);
+}
 
-	const latestPacks = savedPacks.slice(0, 3);
+function getPackLocation(pack: SavedContentPack) {
+	return (
+		pack.jobLocation ||
+		pack.input.jobLocation ||
+		pack.serviceArea ||
+		'Local area'
+	);
+}
+
+function getPackIndustry(pack: SavedContentPack) {
+	return pack.industry || pack.profile.industry || 'Local service';
+}
+
+function hasCarouselAsset(pack: SavedContentPack) {
+	return pack.pack.assets.some(asset =>
+		asset.title.toLowerCase().includes('carousel'),
+	);
+}
+
+export function DashboardOverview() {
+	const storageSnapshot = useSyncExternalStore(
+		subscribeToLocalProofStorage,
+		getStorageSnapshot,
+		getStorageServerSnapshot,
+	);
+
+	const { profile, contextItems, savedPacks } = useMemo(() => {
+		const parsedSnapshot = parseSnapshot(storageSnapshot);
+
+		return {
+			profile: parseBusinessProfile(parsedSnapshot.profile),
+			contextItems: parseContextItems(parsedSnapshot.context),
+			savedPacks: parseSavedPacks(parsedSnapshot.packs),
+		};
+	}, [storageSnapshot]);
+
+	const activeContextItems = contextItems.filter(item => item.enabled);
+	const disabledContextItems = contextItems.filter(item => !item.enabled);
+	const recentPacks = savedPacks.slice(0, 3);
+	const remixedPacks = savedPacks.filter(hasCarouselAsset);
+
+	const profileReady = hasBusinessProfile(profile);
+	const contextReady = activeContextItems.length > 0;
+	const packReady = savedPacks.length > 0;
+	const remixReady = remixedPacks.length > 0;
 
 	return (
 		<div className="mx-auto max-w-7xl space-y-8">
-			<div className="grid gap-5 md:grid-cols-3">
-				<StatCard
+			<div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
+				<DashboardStatCard
 					title="Business Profile"
-					value={hasBusinessProfile ? 'Loaded' : 'Missing'}
+					value={profileReady ? 'Ready' : 'Missing'}
 					description={
-						hasBusinessProfile
-							? profile.businessName || 'Profile ready'
-							: 'Create your profile first'
+						profileReady
+							? profile.businessName || 'Profile loaded'
+							: 'Create your business memory first.'
 					}
-					icon={<Building2 className="size-5" />}
+					href="/onboarding"
+					icon={<Sparkles className="size-5" />}
+					status={profileReady ? 'complete' : 'missing'}
 				/>
 
-				<StatCard
+				<DashboardStatCard
+					title="Active Context"
+					value={String(activeContextItems.length)}
+					description={`${disabledContextItems.length} disabled item${
+						disabledContextItems.length === 1 ? '' : 's'
+					}`}
+					href="/context"
+					icon={<Layers3 className="size-5" />}
+					status={contextReady ? 'complete' : 'missing'}
+				/>
+
+				<DashboardStatCard
 					title="Saved Packs"
 					value={String(savedPacks.length)}
-					description="Reusable content packs"
-					icon={<FileText className="size-5" />}
+					description={
+						savedPacks.length > 0
+							? 'Content library is building.'
+							: 'Generate and save your first pack.'
+					}
+					href="/posts"
+					icon={<FolderOpen className="size-5" />}
+					status={packReady ? 'complete' : 'missing'}
 				/>
 
-				<StatCard
-					title="Calendar Items"
-					value={String(calendarItemCount)}
-					description="Planned weekly post ideas"
-					icon={<CalendarDays className="size-5" />}
+				<DashboardStatCard
+					title="Remix Progress"
+					value={remixReady ? String(remixedPacks.length) : '0'}
+					description={
+						remixReady
+							? 'Remixed packs detected.'
+							: 'Use remix controls after generating.'
+					}
+					href="/generate"
+					icon={<RotateCcw className="size-5" />}
+					status={remixReady ? 'complete' : 'missing'}
 				/>
 			</div>
 
 			<div className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr]">
-				<Card className="border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
-					<CardHeader>
-						<CardTitle>Next best action</CardTitle>
-						<p className="text-sm leading-6 text-muted-foreground">
-							LocalProof works best when you keep turning real jobs into saved
-							content packs.
-						</p>
-					</CardHeader>
+				<WorkflowProgress
+					profileReady={profileReady}
+					contextReady={contextReady}
+					packReady={packReady}
+					remixReady={remixReady}
+				/>
 
-					<CardContent className="space-y-4">
-						{hasBusinessProfile ? (
-							<ActionCard
-								title="Generate your next content pack"
-								description="Use a recent job, review, FAQ, or project note and turn it into copy-ready local content."
-								href="/generate"
-								buttonText="Generate Content"
-								icon={<Sparkles className="size-5" />}
-							/>
-						) : (
-							<ActionCard
-								title="Create your business profile"
-								description="Teach LocalProof your business name, services, service area, tone, and preferred CTA."
-								href="/onboarding"
-								buttonText="Create Profile"
-								icon={<Building2 className="size-5" />}
-							/>
-						)}
-
-						<div className="grid gap-4 sm:grid-cols-2">
-							<QuickLink
-								title="Saved Posts"
-								description="Review and copy saved content."
-								href="/posts"
-							/>
-
-							<QuickLink
-								title="Calendar"
-								description="See your weekly posting board."
-								href="/calendar"
-							/>
-
-							<QuickLink
-								title="Business Profile"
-								description="Update your business memory."
-								href="/onboarding"
-							/>
-
-							<QuickLink
-								title="Examples"
-								description="View sample content packs."
-								href="/examples"
-							/>
-						</div>
-					</CardContent>
-				</Card>
-
-				<Card className="border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
-					<CardHeader>
-						<div className="flex items-start justify-between gap-4">
-							<div>
-								<CardTitle>Recent content packs</CardTitle>
-								<p className="mt-2 text-sm leading-6 text-muted-foreground">
-									Your latest saved work appears here.
-								</p>
-							</div>
-
-							<Button variant="outline" size="sm" asChild>
-								<Link href="/posts">View All</Link>
-							</Button>
-						</div>
-					</CardHeader>
-
-					<CardContent>
-						{latestPacks.length === 0 ? (
-							<div className="rounded-2xl border border-dashed p-8 text-center">
-								<div className="mx-auto mb-5 flex size-12 items-center justify-center rounded-2xl bg-muted">
-									<FileText className="size-5" />
-								</div>
-
-								<h3 className="text-xl font-bold">No saved packs yet.</h3>
-
-								<p className="mx-auto mt-3 max-w-md text-sm leading-7 text-muted-foreground">
-									Generate a content pack and save it. It will show up here and
-									in your posts library.
-								</p>
-
-								<Button className="mt-6" asChild>
-									<Link href="/generate">
-										<Plus className="mr-2 size-4" />
-										Generate First Pack
-									</Link>
-								</Button>
-							</div>
-						) : (
-							<div className="space-y-4">
-								{latestPacks.map(pack => (
-									<Link
-										key={pack.id}
-										href="/posts"
-										className="block rounded-2xl border p-4 transition hover:bg-muted/40"
-									>
-										<div className="mb-3 flex flex-wrap gap-2">
-											<Badge variant="secondary">{pack.industry}</Badge>
-											<Badge variant="outline">{pack.jobLocation}</Badge>
-										</div>
-
-										<p className="font-semibold">{pack.title}</p>
-
-										<p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">
-											{pack.pack.summary}
-										</p>
-
-										<div className="mt-4 flex items-center gap-2 text-sm font-medium">
-											Open saved pack
-											<ArrowRight className="size-4" />
-										</div>
-									</Link>
-								))}
-							</div>
-						)}
-					</CardContent>
-				</Card>
+				<RecentSavedPacks savedPacks={recentPacks} />
 			</div>
 
-			<Card className="border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
-				<CardHeader>
-					<CardTitle>LocalProof workflow</CardTitle>
-					<p className="text-sm leading-6 text-muted-foreground">
-						This is the operating system we are building.
-					</p>
-				</CardHeader>
+			<div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
+				<ContextVaultPreview activeContextItems={activeContextItems} />
 
-				<CardContent>
-					<div className="grid gap-4 md:grid-cols-4">
-						<WorkflowStep
-							number="01"
-							title="Profile"
-							description="Save business context once."
-							complete={hasBusinessProfile}
-						/>
-
-						<WorkflowStep
-							number="02"
-							title="Generate"
-							description="Turn real work into a content pack."
-							complete={savedPacks.length > 0}
-						/>
-
-						<WorkflowStep
-							number="03"
-							title="Save"
-							description="Build a reusable proof library."
-							complete={savedPacks.length > 0}
-						/>
-
-						<WorkflowStep
-							number="04"
-							title="Plan"
-							description="Use saved packs as your weekly calendar."
-							complete={calendarItemCount > 0}
-						/>
-					</div>
-				</CardContent>
-			</Card>
+				<NextBestAction
+					profileReady={profileReady}
+					contextReady={contextReady}
+					packReady={packReady}
+					remixReady={remixReady}
+				/>
+			</div>
 		</div>
 	);
 }
 
-function StatCard({
+function DashboardStatCard({
 	title,
 	value,
 	description,
+	href,
 	icon,
+	status,
 }: {
 	title: string;
 	value: string;
 	description: string;
-	icon: ReactNode;
+	href: string;
+	icon: React.ReactNode;
+	status: 'complete' | 'missing';
 }) {
 	return (
-		<Card className="border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
-			<CardHeader className="flex flex-row items-center justify-between space-y-0">
-				<CardTitle className="text-sm font-medium">{title}</CardTitle>
-				<div className="text-muted-foreground">{icon}</div>
+		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
+				<div className="flex items-start justify-between gap-4">
+					<div className="flex size-11 items-center justify-center rounded-2xl bg-white/[0.04]">
+						{icon}
+					</div>
+
+					<Badge variant={status === 'complete' ? 'default' : 'secondary'}>
+						{status === 'complete' ? 'Live' : 'Next'}
+					</Badge>
+				</div>
 			</CardHeader>
 
-			<CardContent>
-				<div className="text-3xl font-bold">{value}</div>
-				<p className="mt-2 text-sm text-muted-foreground">{description}</p>
+			<CardContent className="p-5">
+				<p className="text-sm text-muted-foreground">{title}</p>
+				<p className="mt-2 text-3xl font-bold">{value}</p>
+				<p className="mt-2 min-h-10 text-sm leading-6 text-muted-foreground">
+					{description}
+				</p>
+
+				<Button variant="outline" className="mt-5 w-full" asChild>
+					<Link href={href}>
+						Open
+						<ArrowRight className="ml-2 size-4" />
+					</Link>
+				</Button>
 			</CardContent>
 		</Card>
 	);
 }
 
-function ActionCard({
-	title,
-	description,
-	href,
-	buttonText,
-	icon,
+function WorkflowProgress({
+	profileReady,
+	contextReady,
+	packReady,
+	remixReady,
 }: {
-	title: string;
-	description: string;
-	href: string;
-	buttonText: string;
-	icon: ReactNode;
+	profileReady: boolean;
+	contextReady: boolean;
+	packReady: boolean;
+	remixReady: boolean;
 }) {
+	const steps = [
+		{
+			title: 'Create business profile',
+			description: 'Tell LocalProof who the business serves and how it talks.',
+			complete: profileReady,
+			href: '/onboarding',
+		},
+		{
+			title: 'Add Context Vault items',
+			description: 'Save offers, rules, FAQs, reviews, and platform guidance.',
+			complete: contextReady,
+			href: '/context',
+		},
+		{
+			title: 'Generate and save a pack',
+			description: 'Turn one real job into platform-ready content.',
+			complete: packReady,
+			href: '/generate',
+		},
+		{
+			title: 'Remix the content',
+			description:
+				'Make it more local, shorter, more professional, or a carousel.',
+			complete: remixReady,
+			href: '/generate',
+		},
+	];
+
+	const completedCount = steps.filter(step => step.complete).length;
+
 	return (
-		<div className="rounded-2xl border bg-muted/30 p-5">
-			<div className="mb-4 flex size-11 items-center justify-center rounded-xl bg-background">
-				{icon}
-			</div>
+		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
+				<div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+					<div>
+						<CardTitle>Workflow Progress</CardTitle>
+						<p className="mt-2 text-sm leading-6 text-muted-foreground">
+							LocalProof works best when this loop is complete.
+						</p>
+					</div>
 
-			<h3 className="text-xl font-bold">{title}</h3>
+					<Badge variant="secondary">
+						{completedCount}/{steps.length} complete
+					</Badge>
+				</div>
+			</CardHeader>
 
-			<p className="mt-2 text-sm leading-7 text-muted-foreground">
-				{description}
-			</p>
+			<CardContent className="space-y-4 p-5">
+				{steps.map(step => (
+					<Link
+						key={step.title}
+						href={step.href}
+						className="block rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition hover:bg-white/[0.05]"
+					>
+						<div className="flex gap-3">
+							<div className="mt-0.5">
+								{step.complete ? (
+									<CheckCircle2 className="size-5" />
+								) : (
+									<Circle className="size-5 text-muted-foreground" />
+								)}
+							</div>
 
-			<Button className="mt-5" asChild>
-				<Link href={href}>
-					{buttonText}
-					<ArrowRight className="ml-2 size-4" />
-				</Link>
-			</Button>
-		</div>
+							<div>
+								<p className="font-semibold">{step.title}</p>
+								<p className="mt-1 text-sm leading-6 text-muted-foreground">
+									{step.description}
+								</p>
+							</div>
+						</div>
+					</Link>
+				))}
+			</CardContent>
+		</Card>
 	);
 }
 
-function QuickLink({
-	title,
-	description,
-	href,
-}: {
-	title: string;
-	description: string;
-	href: string;
-}) {
+function RecentSavedPacks({ savedPacks }: { savedPacks: SavedContentPack[] }) {
 	return (
-		<Link
-			href={href}
-			className="rounded-2xl border p-4 transition hover:bg-muted/40"
-		>
-			<p className="font-semibold">{title}</p>
-			<p className="mt-1 text-sm leading-6 text-muted-foreground">
-				{description}
-			</p>
-		</Link>
-	);
-}
+		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
+				<div className="flex items-start justify-between gap-4">
+					<div>
+						<CardTitle>Recent Saved Packs</CardTitle>
+						<p className="mt-2 text-sm leading-6 text-muted-foreground">
+							Your latest reusable local content.
+						</p>
+					</div>
 
-function WorkflowStep({
-	number,
-	title,
-	description,
-	complete,
-}: {
-	number: string;
-	title: string;
-	description: string;
-	complete: boolean;
-}) {
-	return (
-		<div className="rounded-2xl border p-5">
-			<div className="mb-5 flex items-center justify-between">
-				<span className="text-4xl font-bold text-muted">{number}</span>
+					<Button variant="outline" size="sm" asChild>
+						<Link href="/posts">View All</Link>
+					</Button>
+				</div>
+			</CardHeader>
 
-				{complete ? (
-					<CheckCircle2 className="size-5" />
+			<CardContent className="space-y-4 p-5">
+				{savedPacks.length === 0 ? (
+					<div className="rounded-2xl border border-dashed border-white/10 p-8 text-center">
+						<FileText className="mx-auto mb-4 size-8 text-muted-foreground" />
+						<p className="text-sm leading-7 text-muted-foreground">
+							No saved packs yet. Generate one content pack and save it to start
+							your library.
+						</p>
+
+						<Button className="mt-5" asChild>
+							<Link href="/generate">Generate First Pack</Link>
+						</Button>
+					</div>
 				) : (
-					<div className="size-5 rounded-full border" />
+					savedPacks.map(pack => (
+						<Link
+							key={pack.id}
+							href="/posts"
+							className="block rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition hover:bg-white/[0.05]"
+						>
+							<div className="mb-3 flex flex-wrap gap-2">
+								<Badge variant="secondary">{getPackIndustry(pack)}</Badge>
+								<Badge variant="outline">{getPackLocation(pack)}</Badge>
+								{hasCarouselAsset(pack) ? (
+									<Badge variant="default">Remixed</Badge>
+								) : null}
+							</div>
+
+							<p className="font-semibold">{getPackTitle(pack)}</p>
+							<p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">
+								{pack.pack.summary}
+							</p>
+						</Link>
+					))
 				)}
-			</div>
+			</CardContent>
+		</Card>
+	);
+}
 
-			<h3 className="font-bold">{title}</h3>
+function ContextVaultPreview({
+	activeContextItems,
+}: {
+	activeContextItems: ContextItem[];
+}) {
+	const visibleItems = activeContextItems.slice(0, 4);
+	const hiddenCount = Math.max(
+		activeContextItems.length - visibleItems.length,
+		0,
+	);
 
-			<p className="mt-2 text-sm leading-6 text-muted-foreground">
-				{description}
-			</p>
-		</div>
+	return (
+		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
+				<div className="flex items-start justify-between gap-4">
+					<div>
+						<CardTitle>Active Context Vault</CardTitle>
+						<p className="mt-2 text-sm leading-6 text-muted-foreground">
+							These items are currently shaping generated content.
+						</p>
+					</div>
+
+					<Button variant="outline" size="sm" asChild>
+						<Link href="/context">Manage</Link>
+					</Button>
+				</div>
+			</CardHeader>
+
+			<CardContent className="space-y-4 p-5">
+				{activeContextItems.length === 0 ? (
+					<div className="rounded-2xl border border-dashed border-white/10 p-8 text-center">
+						<Layers3 className="mx-auto mb-4 size-8 text-muted-foreground" />
+						<p className="text-sm leading-7 text-muted-foreground">
+							No active context yet. Add an offer, platform rule, review, FAQ,
+							or brand note.
+						</p>
+
+						<Button className="mt-5" variant="outline" asChild>
+							<Link href="/context">Add Context</Link>
+						</Button>
+					</div>
+				) : (
+					<>
+						{visibleItems.map(item => (
+							<div
+								key={item.id}
+								className="rounded-2xl border border-white/10 bg-white/[0.03] p-4"
+							>
+								<div className="mb-2 flex flex-wrap gap-2">
+									<Badge variant="secondary">
+										{contextTypeLabels[item.type]}
+									</Badge>
+									<Badge variant="outline">Active</Badge>
+								</div>
+
+								<p className="font-semibold">{item.title}</p>
+								<p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">
+									{item.body}
+								</p>
+							</div>
+						))}
+
+						{hiddenCount > 0 ? (
+							<p className="text-sm text-muted-foreground">
+								+ {hiddenCount} more active context item
+								{hiddenCount === 1 ? '' : 's'}
+							</p>
+						) : null}
+					</>
+				)}
+			</CardContent>
+		</Card>
+	);
+}
+
+function NextBestAction({
+	profileReady,
+	contextReady,
+	packReady,
+	remixReady,
+}: {
+	profileReady: boolean;
+	contextReady: boolean;
+	packReady: boolean;
+	remixReady: boolean;
+}) {
+	let title = 'Generate your first content pack';
+	let description =
+		'You are ready to turn one real job into local content proof.';
+	let href = '/generate';
+	let buttonText = 'Generate Pack';
+
+	if (!profileReady) {
+		title = 'Create your business profile';
+		description =
+			'Start by giving LocalProof the business name, services, area, tone, and CTA.';
+		href = '/onboarding';
+		buttonText = 'Create Profile';
+	} else if (!contextReady) {
+		title = 'Add active context';
+		description =
+			'Add at least one offer, platform rule, customer note, review, or FAQ to guide the generator.';
+		href = '/context';
+		buttonText = 'Add Context';
+	} else if (!packReady) {
+		title = 'Generate and save one pack';
+		description =
+			'Use one real job and save the result to begin building your local content library.';
+		href = '/generate';
+		buttonText = 'Generate Pack';
+	} else if (!remixReady) {
+		title = 'Try the remix controls';
+		description =
+			'Open the generator, load a saved job idea, and turn it into a carousel or stronger local version.';
+		href = '/generate';
+		buttonText = 'Remix Content';
+	}
+
+	return (
+		<Card className="overflow-hidden border-white/10 bg-gradient-to-br from-white/[0.06] to-white/[0.025] shadow-sm backdrop-blur">
+			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
+				<CardTitle>Next Best Action</CardTitle>
+			</CardHeader>
+
+			<CardContent className="p-5">
+				<div className="mb-5 flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-fuchsia-500 via-rose-500 to-amber-400 text-white shadow-[0_0_35px_rgba(236,72,153,0.25)]">
+					<Sparkles className="size-5" />
+				</div>
+
+				<h3 className="text-2xl font-bold tracking-tight">{title}</h3>
+
+				<p className="mt-3 text-sm leading-7 text-muted-foreground">
+					{description}
+				</p>
+
+				<Button className="mt-6 w-full" asChild>
+					<Link href={href}>
+						{buttonText}
+						<ArrowRight className="ml-2 size-4" />
+					</Link>
+				</Button>
+			</CardContent>
+		</Card>
 	);
 }
