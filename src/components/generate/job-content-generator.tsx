@@ -178,6 +178,9 @@ export function JobContentGenerator() {
 
 	const [jobInput, setJobInput] = useState<JobContentInput>(initialInput);
 	const [contentPack, setContentPack] = useState<JobContentPack | null>(null);
+	const [generatedContextItems, setGeneratedContextItems] = useState<
+		ContextItem[]
+	>([]);
 	const [copiedKey, setCopiedKey] = useState<string | null>(null);
 	const [savedPackId, setSavedPackId] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -202,9 +205,10 @@ export function JobContentGenerator() {
 		try {
 			setError(null);
 
-			const pack = generateContentPack(profile, jobInput);
+			const pack = generateContentPack(profile, jobInput, enabledContextItems);
 
 			setContentPack(pack);
+			setGeneratedContextItems(enabledContextItems);
 			setSavedPackId(null);
 		} catch (caughtError) {
 			console.error('Failed to generate content pack:', caughtError);
@@ -216,7 +220,13 @@ export function JobContentGenerator() {
 		try {
 			setError(null);
 
-			const pack = generateContentPack(profile, sampleInput);
+			const pack = generateContentPack(
+				profile,
+				sampleInput,
+				enabledContextItems,
+			);
+
+			setGeneratedContextItems(enabledContextItems);
 
 			setJobInput(sampleInput);
 			setContentPack(pack);
@@ -381,7 +391,7 @@ export function JobContentGenerator() {
 						pack={contentPack}
 						copiedKey={copiedKey}
 						savedPackId={savedPackId}
-						enabledContextItems={enabledContextItems}
+						enabledContextItems={generatedContextItems}
 						onCopy={copyText}
 						onSave={handleSavePack}
 					/>
@@ -468,7 +478,7 @@ function MemoryItem({ label, value }: { label: string; value: string }) {
 
 function EmptyOutputState({ onLoadSample }: { onLoadSample: () => void }) {
 	return (
-		<Card className="min-h-[620px] border-dashed shadow-sm">
+		<Card className="min-h-[620px] border-dashed border-white/10 bg-white/[0.03] shadow-sm backdrop-blur">
 			<CardContent className="flex min-h-[620px] flex-col items-center justify-center p-8 text-center">
 				<div className="mb-5 flex size-14 items-center justify-center rounded-2xl bg-muted">
 					<Sparkles className="size-6" />

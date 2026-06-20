@@ -1,223 +1,678 @@
-import type { BusinessProfile, JobContentInput, JobContentPack } from '@/types';
+import type {
+	BusinessProfile,
+	ContentAsset,
+	ContextItem,
+	ContextItemType,
+	JobContentInput,
+	JobContentPack,
+	WeeklyPlanItem,
+} from '@/types';
 
-function clean(value: string | undefined, fallback: string) {
-	const trimmed = value?.trim();
-	return trimmed && trimmed.length > 0 ? trimmed : fallback;
+type ContextBuckets = Record<ContextItemType, ContextItem[]>;
+
+const contextTypes: ContextItemType[] = [
+	'brand',
+	'offer',
+	'service',
+	'customer',
+	'review',
+	'faq',
+	'rule',
+	'platform',
+	'local',
+];
+
+function bucketContextItems(contextItems: ContextItem[]): ContextBuckets {
+	return contextTypes.reduce((buckets, type) => {
+		buckets[type] = contextItems.filter(
+			item => item.enabled && item.type === type,
+		);
+		return buckets;
+	}, {} as ContextBuckets);
 }
 
-function firstServiceArea(serviceArea: string) {
-	return serviceArea.split(',')[0]?.trim() || serviceArea;
+function firstBody(items: ContextItem[]) {
+	return items[0]?.body.trim() ?? '';
 }
 
-function makeHashtag(value: string) {
-	return value
-		.replace(/[^a-zA-Z0-9\s]/g, '')
-		.split(' ')
+function firstTitle(items: ContextItem[]) {
+	return items[0]?.title.trim() ?? '';
+}
+
+function getBusinessName(profile: BusinessProfile) {
+	return profile.businessName || 'this local business';
+}
+
+function getIndustry(profile: BusinessProfile) {
+	return profile.industry || 'local service';
+}
+
+function getServiceArea(profile: BusinessProfile) {
+	return profile.serviceArea || 'the local area';
+}
+
+function getPreferredCta(profile: BusinessProfile) {
+	return profile.preferredCta || 'Call today for local service.';
+}
+
+function getJobTitle(input: JobContentInput) {
+	return input.jobTitle || 'recent local service call';
+}
+
+function getJobLocation(input: JobContentInput, profile: BusinessProfile) {
+	return input.jobLocation || getServiceArea(profile);
+}
+
+function getCustomerProblem(input: JobContentInput) {
+	return (
+		input.customerProblem ||
+		'the customer needed the issue handled quickly and professionally'
+	);
+}
+
+function getWorkCompleted(input: JobContentInput) {
+	return (
+		input.workCompleted ||
+		'the team inspected the issue, completed the needed work, and checked the result'
+	);
+}
+
+function getFinalResult(input: JobContentInput) {
+	return (
+		input.finalResult ||
+		'the customer had a safer, smoother, more reliable result before the team left'
+	);
+}
+
+function buildOfferLine(buckets: ContextBuckets) {
+	const offer = firstBody(buckets.offer);
+
+	if (!offer) {
+		return '';
+	}
+
+	return `Offer to mention when relevant: ${offer}`;
+}
+
+function buildReviewLine(buckets: ContextBuckets) {
+	const review = firstBody(buckets.review);
+
+	if (!review) {
+		return '';
+	}
+
+	return `Trust proof to weave in: ${review}`;
+}
+
+function buildLocalLine(buckets: ContextBuckets) {
+	const local = firstBody(buckets.local);
+
+	if (!local) {
+		return '';
+	}
+
+	return `Local context to include: ${local}`;
+}
+
+function buildServiceLine(buckets: ContextBuckets) {
+	const service = firstBody(buckets.service);
+
+	if (!service) {
+		return '';
+	}
+
+	return `Service detail to reinforce: ${service}`;
+}
+
+function buildCustomerLine(buckets: ContextBuckets) {
+	const customer = firstBody(buckets.customer);
+
+	if (!customer) {
+		return '';
+	}
+
+	return `Customer angle to keep in mind: ${customer}`;
+}
+
+function buildBrandLine(profile: BusinessProfile, buckets: ContextBuckets) {
+	const brand = firstBody(buckets.brand);
+	const tone = profile.brandTone;
+
+	if (brand && tone) {
+		return `Brand voice: ${brand} Keep the tone ${tone.toLowerCase()}.`;
+	}
+
+	if (brand) {
+		return `Brand voice: ${brand}`;
+	}
+
+	if (tone) {
+		return `Tone: ${tone}.`;
+	}
+
+	return '';
+}
+
+function getPlatformInstruction(platform: string, buckets: ContextBuckets) {
+	const normalizedPlatform = platform.toLowerCase();
+
+	const matchingItem = buckets.platform.find(item => {
+		const title = item.title.toLowerCase();
+		const body = item.body.toLowerCase();
+
+		return (
+			title.includes(normalizedPlatform) || body.includes(normalizedPlatform)
+		);
+	});
+
+	return matchingItem?.body.trim() ?? firstBody(buckets.platform);
+}
+
+function getFaqContext(buckets: ContextBuckets) {
+	const faqTitle = firstTitle(buckets.faq);
+	const faqBody = firstBody(buckets.faq);
+
+	if (!faqBody) {
+		return '';
+	}
+
+	if (faqTitle) {
+		return `${faqTitle}: ${faqBody}`;
+	}
+
+	return faqBody;
+}
+
+function buildContextNote(profile: BusinessProfile, buckets: ContextBuckets) {
+	const notes = [
+		buildBrandLine(profile, buckets),
+		buildOfferLine(buckets),
+		buildServiceLine(buckets),
+		buildCustomerLine(buckets),
+		buildReviewLine(buckets),
+		buildLocalLine(buckets),
+	].filter(Boolean);
+
+	return notes.join('\n');
+}
+
+function extractForbiddenTerms(
+	profile: BusinessProfile,
+	buckets: ContextBuckets,
+) {
+	const sourceTexts = [
+		profile.wordsToAvoid,
+		...buckets.rule.map(item => item.body),
+	].filter(Boolean);
+
+	return sourceTexts
+		.flatMap(text => {
+			return text
+				.replace(/words to avoid/gi, '')
+				.replace(/avoid saying/gi, '')
+				.replace(/avoid/gi, '')
+				.replace(/do not say/gi, '')
+				.replace(/do not use/gi, '')
+				.split(/[,;\n]/g)
+				.map(term =>
+					term
+						.trim()
+						.replace(/^["'“”‘’]+|["'“”‘’.,]+$/g, '')
+						.trim(),
+				)
+				.filter(term => term.length >= 3 && term.length <= 40);
+		})
+		.filter((term, index, terms) => {
+			return (
+				terms.findIndex(
+					candidate => candidate.toLowerCase() === term.toLowerCase(),
+				) === index
+			);
+		});
+}
+
+function escapeRegExp(value: string) {
+	return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function cleanText(text: string, forbiddenTerms: string[]) {
+	return forbiddenTerms.reduce((currentText, term) => {
+		const escapedTerm = escapeRegExp(term);
+		const pattern = term.includes(' ')
+			? new RegExp(escapedTerm, 'gi')
+			: new RegExp(`\\b${escapedTerm}\\b`, 'gi');
+
+		return currentText.replace(pattern, 'clear');
+	}, text);
+}
+
+function cleanAsset(
+	asset: ContentAsset,
+	forbiddenTerms: string[],
+): ContentAsset {
+	return {
+		...asset,
+		body: cleanText(asset.body, forbiddenTerms),
+		helperText: cleanText(asset.helperText, forbiddenTerms),
+	};
+}
+
+function buildGoogleAsset({
+	profile,
+	input,
+	buckets,
+}: {
+	profile: BusinessProfile;
+	input: JobContentInput;
+	buckets: ContextBuckets;
+}): ContentAsset {
+	const businessName = getBusinessName(profile);
+	const jobTitle = getJobTitle(input);
+	const location = getJobLocation(input, profile);
+	const problem = getCustomerProblem(input);
+	const work = getWorkCompleted(input);
+	const result = getFinalResult(input);
+	const cta = getPreferredCta(profile);
+	const platformInstruction = getPlatformInstruction('google', buckets);
+
+	const body = [
+		`${businessName} recently helped with a ${jobTitle} in ${location}.`,
+		`The customer was dealing with ${problem}.`,
+		`The work completed: ${work}.`,
+		`The result: ${result}.`,
+		firstBody(buckets.offer) ? `Helpful note: ${firstBody(buckets.offer)}` : '',
+		firstBody(buckets.review)
+			? `Customer trust note: ${firstBody(buckets.review)}`
+			: '',
+		cta,
+	].filter(Boolean);
+
+	return {
+		title: 'Google Business Post',
+		platform: 'Google',
+		helperText:
+			platformInstruction ||
+			'Clear, local, service-specific post for Google Business Profile.',
+		body: body.join('\n\n'),
+	};
+}
+
+function buildFacebookAsset({
+	profile,
+	input,
+	buckets,
+}: {
+	profile: BusinessProfile;
+	input: JobContentInput;
+	buckets: ContextBuckets;
+}): ContentAsset {
+	const businessName = getBusinessName(profile);
+	const jobTitle = getJobTitle(input);
+	const location = getJobLocation(input, profile);
+	const problem = getCustomerProblem(input);
+	const result = getFinalResult(input);
+	const cta = getPreferredCta(profile);
+
+	const body = [
+		`Real job, real result from ${businessName}.`,
+		`A homeowner in ${location} needed help with a ${jobTitle}. The main issue was ${problem}.`,
+		`After the work was completed, ${result}.`,
+		firstBody(buckets.customer)
+			? `This is exactly the kind of situation our customers care about: ${firstBody(buckets.customer)}`
+			: '',
+		firstBody(buckets.offer)
+			? `Current service note: ${firstBody(buckets.offer)}`
+			: '',
+		cta,
+	].filter(Boolean);
+
+	return {
+		title: 'Facebook Post',
+		platform: 'Facebook',
+		helperText:
+			getPlatformInstruction('facebook', buckets) ||
+			'Friendly local proof post for Facebook.',
+		body: body.join('\n\n'),
+	};
+}
+
+function buildInstagramAsset({
+	profile,
+	input,
+	buckets,
+	hashtags,
+}: {
+	profile: BusinessProfile;
+	input: JobContentInput;
+	buckets: ContextBuckets;
+	hashtags: string[];
+}): ContentAsset {
+	const jobTitle = getJobTitle(input);
+	const location = getJobLocation(input, profile);
+	const result = getFinalResult(input);
+
+	const body = [
+		`Another local job completed in ${location}.`,
+		`Service: ${jobTitle}.`,
+		`Result: ${result}.`,
+		firstBody(buckets.local) ? `Local note: ${firstBody(buckets.local)}` : '',
+		firstBody(buckets.review)
+			? `Proof point: ${firstBody(buckets.review)}`
+			: '',
+		getPreferredCta(profile),
+		hashtags.join(' '),
+	].filter(Boolean);
+
+	return {
+		title: 'Instagram Caption',
+		platform: 'Instagram',
+		helperText:
+			getPlatformInstruction('instagram', buckets) ||
+			'Short visual caption built around local proof.',
+		body: body.join('\n\n'),
+	};
+}
+
+function buildLinkedInAsset({
+	profile,
+	input,
+	buckets,
+}: {
+	profile: BusinessProfile;
+	input: JobContentInput;
+	buckets: ContextBuckets;
+}): ContentAsset {
+	const businessName = getBusinessName(profile);
+	const industry = getIndustry(profile);
+	const jobTitle = getJobTitle(input);
+	const location = getJobLocation(input, profile);
+	const work = getWorkCompleted(input);
+	const result = getFinalResult(input);
+
+	const body = [
+		`A simple reminder for local ${industry} businesses: the work itself is often the best content.`,
+		`${businessName} completed a ${jobTitle} in ${location}.`,
+		`The job involved: ${work}.`,
+		`The outcome was clear: ${result}.`,
+		firstBody(buckets.service)
+			? `Service insight: ${firstBody(buckets.service)}`
+			: '',
+		firstBody(buckets.brand) ? `Brand note: ${firstBody(buckets.brand)}` : '',
+		`Local proof builds trust because it shows real problems being solved for real people.`,
+	].filter(Boolean);
+
+	return {
+		title: 'LinkedIn Post',
+		platform: 'LinkedIn',
+		helperText:
+			getPlatformInstruction('linkedin', buckets) ||
+			'Professional trust-building post for LinkedIn.',
+		body: body.join('\n\n'),
+	};
+}
+
+function buildReelAsset({
+	profile,
+	input,
+	buckets,
+}: {
+	profile: BusinessProfile;
+	input: JobContentInput;
+	buckets: ContextBuckets;
+}): ContentAsset {
+	const jobTitle = getJobTitle(input);
+	const location = getJobLocation(input, profile);
+	const problem = getCustomerProblem(input);
+	const work = getWorkCompleted(input);
+	const result = getFinalResult(input);
+
+	const body = [
+		`Hook: "This ${jobTitle} could have turned into a much bigger problem."`,
+		`Scene 1: Show the issue in ${location}.`,
+		`Voiceover: "The customer was dealing with ${problem}."`,
+		`Scene 2: Show the repair or work process.`,
+		`Voiceover: "We handled the work: ${work}."`,
+		`Scene 3: Show the finished result.`,
+		`Voiceover: "By the end, ${result}."`,
+		firstBody(buckets.offer)
+			? `Optional overlay: "${firstBody(buckets.offer)}"`
+			: '',
+		`CTA: "${getPreferredCta(profile)}"`,
+	].filter(Boolean);
+
+	return {
+		title: 'Short Reel Script',
+		platform: 'Short Video',
+		helperText:
+			getPlatformInstruction('reel', buckets) ||
+			'Simple short-form video script with hook, scenes, and CTA.',
+		body: body.join('\n\n'),
+	};
+}
+
+function buildFaqAsset({
+	profile,
+	input,
+	buckets,
+}: {
+	profile: BusinessProfile;
+	input: JobContentInput;
+	buckets: ContextBuckets;
+}): ContentAsset {
+	const faqContext = getFaqContext(buckets);
+	const jobTitle = getJobTitle(input);
+	const location = getJobLocation(input, profile);
+	const work = getWorkCompleted(input);
+	const result = getFinalResult(input);
+
+	const body = faqContext
+		? [
+				`Question: ${firstTitle(buckets.faq) || `What should homeowners know about ${jobTitle}?`}`,
+				`Answer: ${firstBody(buckets.faq)}`,
+				`Local example: We recently handled a ${jobTitle} in ${location}. The work included ${work}, and the result was that ${result}.`,
+			].join('\n\n')
+		: [
+				`Question: What should homeowners know about ${jobTitle}?`,
+				`Answer: If you notice this issue, it is usually best to have it inspected before it becomes a bigger problem. On a recent job in ${location}, the work included ${work}. The result was that ${result}.`,
+			].join('\n\n');
+
+	return {
+		title: 'FAQ Answer',
+		platform: 'Website / Google',
+		helperText: 'FAQ-style content that can support SEO and customer trust.',
+		body,
+	};
+}
+
+function buildEmailAsset({
+	profile,
+	input,
+	buckets,
+}: {
+	profile: BusinessProfile;
+	input: JobContentInput;
+	buckets: ContextBuckets;
+}): ContentAsset {
+	const businessName = getBusinessName(profile);
+	const jobTitle = getJobTitle(input);
+	const location = getJobLocation(input, profile);
+	const result = getFinalResult(input);
+
+	const body = [
+		`Subject: A recent ${jobTitle} in ${location}`,
+		`Hi there,`,
+		`${businessName} recently completed a ${jobTitle} for a local customer in ${location}.`,
+		`The result: ${result}.`,
+		firstBody(buckets.customer)
+			? `This matters because ${firstBody(buckets.customer)}`
+			: '',
+		firstBody(buckets.offer) ? `Service note: ${firstBody(buckets.offer)}` : '',
+		getPreferredCta(profile),
+	].filter(Boolean);
+
+	return {
+		title: 'Email Newsletter Blurb',
+		platform: 'Email',
+		helperText: 'Short newsletter-ready update based on one completed job.',
+		body: body.join('\n\n'),
+	};
+}
+
+function slugToHashtag(value: string) {
+	const cleaned = value
+		.replace(/[^a-zA-Z0-9\s]/g, ' ')
+		.split(/\s+/)
 		.filter(Boolean)
 		.map(word => word.charAt(0).toUpperCase() + word.slice(1))
 		.join('');
+
+	return cleaned ? `#${cleaned}` : '';
+}
+
+function buildHashtags(
+	profile: BusinessProfile,
+	input: JobContentInput,
+): string[] {
+	const city = getJobLocation(input, profile).split(',')[0] ?? '';
+	const industry = getIndustry(profile);
+	const service = getJobTitle(input);
+
+	const hashtags = [
+		slugToHashtag(city),
+		slugToHashtag(industry),
+		slugToHashtag(service),
+		'#LocalBusiness',
+		'#LocalService',
+		'#HomeServices',
+		'#CustomerTrust',
+	].filter(Boolean);
+
+	return [...new Set(hashtags)];
+}
+
+function buildHeadlines({
+	profile,
+	input,
+	buckets,
+}: {
+	profile: BusinessProfile;
+	input: JobContentInput;
+	buckets: ContextBuckets;
+}): string[] {
+	const jobTitle = getJobTitle(input);
+	const location = getJobLocation(input, profile);
+	const result = getFinalResult(input);
+	const offerTitle = firstTitle(buckets.offer);
+
+	return [
+		`A ${jobTitle} in ${location} with a clear result`,
+		`Real local proof from a completed ${jobTitle}`,
+		`How one ${location} customer got the problem handled`,
+		offerTitle
+			? `${offerTitle}: shown through a real local job`
+			: `From problem to finished result in ${location}`,
+		`The kind of ${getIndustry(profile)} work that builds trust`,
+		`Before, after, and the reason this job mattered`,
+		`A local service story worth sharing`,
+		`What this ${jobTitle} shows future customers`,
+		`The result: ${result}`,
+		`One real job. Multiple trust-building content angles.`,
+	];
+}
+
+function buildWeeklyPlan({
+	profile,
+	input,
+	buckets,
+}: {
+	profile: BusinessProfile;
+	input: JobContentInput;
+	buckets: ContextBuckets;
+}): WeeklyPlanItem[] {
+	const jobTitle = getJobTitle(input);
+	const location = getJobLocation(input, profile);
+	const offer = firstBody(buckets.offer);
+	const review = firstBody(buckets.review);
+	const faq = getFaqContext(buckets);
+
+	return [
+		{
+			day: 'Monday',
+			focus: 'Problem',
+			post: `Explain the customer problem behind the ${jobTitle} in ${location}.`,
+		},
+		{
+			day: 'Tuesday',
+			focus: 'Process',
+			post: `Show or describe the work completed and why it mattered.`,
+		},
+		{
+			day: 'Wednesday',
+			focus: 'Trust',
+			post: review
+				? `Use the review/trust note: ${review}`
+				: `Share the final result and why customers can feel confident calling.`,
+		},
+		{
+			day: 'Thursday',
+			focus: 'Education',
+			post: faq
+				? `Turn this FAQ into a helpful educational post: ${faq}`
+				: `Answer a common customer question connected to this service.`,
+		},
+		{
+			day: 'Friday',
+			focus: 'Offer',
+			post: offer
+				? `Connect the job to this offer: ${offer}`
+				: `Close the week with a simple reminder to book local service.`,
+		},
+	];
 }
 
 export function generateContentPack(
 	profile: BusinessProfile,
 	input: JobContentInput,
+	contextItems: ContextItem[] = [],
 ): JobContentPack {
-	const businessName = clean(profile.businessName, 'this local business');
-	const industry = clean(profile.industry, 'local service business');
-	const serviceArea = clean(profile.serviceArea, 'the local area');
-	const primaryArea = firstServiceArea(serviceArea);
-	const cta = clean(profile.preferredCta, 'Reach out for local service.');
-	const targetCustomer = clean(
-		profile.targetCustomer,
-		'local homeowners who want the job done right',
+	const buckets = bucketContextItems(contextItems);
+	const forbiddenTerms = extractForbiddenTerms(profile, buckets);
+	const hashtags = buildHashtags(profile, input);
+	const contextNote = buildContextNote(profile, buckets);
+
+	const summary = cleanText(
+		[
+			`${getBusinessName(profile)} completed a ${getJobTitle(input)} in ${getJobLocation(input, profile)}.`,
+			`The customer problem was ${getCustomerProblem(input)}, and the final result was that ${getFinalResult(input)}.`,
+			contextNote
+				? `Enabled context was applied to shape the angle, offer, tone, and platform guidance.`
+				: '',
+		]
+			.filter(Boolean)
+			.join(' '),
+		forbiddenTerms,
 	);
 
-	const jobTitle = clean(input.jobTitle, 'Local service job');
-	const jobLocation = clean(input.jobLocation, primaryArea);
-	const customerProblem = clean(
-		input.customerProblem,
-		'a problem that needed fast, reliable attention',
-	);
-	const workCompleted = clean(
-		input.workCompleted,
-		'diagnosed the issue, completed the repair, tested the work, and cleaned up the area',
-	);
-	const finalResult = clean(
-		input.finalResult,
-		'the customer had a safer, smoother, more reliable result',
-	);
-	const extraDetails = input.extraDetails.trim();
-
-	const summary = `${businessName} completed a ${jobTitle.toLowerCase()} in ${jobLocation}. The customer was dealing with ${customerProblem}. The work included: ${workCompleted}. The result: ${finalResult}.`;
-
-	const googlePost = `${jobTitle} completed in ${jobLocation}. The customer was dealing with ${customerProblem}, which can quickly become frustrating when it interrupts the day or creates uncertainty at home.
-
-${businessName} handled the work by ${workCompleted}. The result was simple: ${finalResult}.
-
-Need help from a ${industry.toLowerCase()} serving ${serviceArea}? ${cta}`;
-
-	const facebookPost = `Real local work, real result.
-
-A customer in ${jobLocation} was dealing with ${customerProblem}. ${businessName} helped by ${workCompleted}.
-
-By the time the job was finished, ${finalResult}.
-
-This is the kind of everyday work that builds trust: show up, solve the problem, test the result, and make the next step easier for the customer.
-
-${cta}`;
-
-	const instagramCaption = `${jobTitle} in ${jobLocation}.
-
-The problem:
-${customerProblem}
-
-The work:
-${workCompleted}
-
-The result:
-${finalResult}
-
-Real work. Local service. A better experience for the customer.
-
-${cta}`;
-
-	const linkedInPost = `Consistency in a local service business is not just about marketing. It is about turning real customer problems into proof.
-
-Recently, ${businessName} completed a ${jobTitle.toLowerCase()} in ${jobLocation}. The customer was dealing with ${customerProblem}. The work involved ${workCompleted}, and the final result was that ${finalResult}.
-
-For ${targetCustomer}, details like responsiveness, clear communication, and follow-through matter. This is the kind of practical proof that helps a local business earn trust before the next call even happens.`;
-
-	const reelScript = `Hook:
-"Here is what a real ${jobTitle.toLowerCase()} looks like in ${jobLocation}."
-
-Scene 1:
-Show the problem or describe the situation: ${customerProblem}.
-
-Scene 2:
-Show the work in progress: ${workCompleted}.
-
-Scene 3:
-Show the finished result: ${finalResult}.
-
-Voiceover:
-"This customer needed help with ${customerProblem}. ${businessName} handled the job, tested the result, and made sure the customer was taken care of before wrapping up."
-
-CTA on screen:
-${cta}`;
-
-	const faq = `Question:
-What should I do if I am dealing with ${customerProblem}?
-
-Answer:
-The best first step is to have the issue checked by a qualified local professional. Problems like this can sometimes point to a larger issue, and waiting too long can make the repair more expensive or inconvenient. ${businessName} helps ${targetCustomer} in ${serviceArea} understand the problem, complete the work, and confirm the result before the job is finished.`;
-
-	const emailBlurb = `Subject: Recent ${jobTitle} in ${jobLocation}
-
-Hi,
-
-Here is a quick example of the kind of work ${businessName} handles for local customers.
-
-A customer in ${jobLocation} was dealing with ${customerProblem}. We helped by ${workCompleted}. After the work was complete, ${finalResult}.
-
-${extraDetails ? `${extraDetails}\n\n` : ''}${cta}`;
-
-	const headlines = [
-		`${jobTitle} in ${jobLocation}`,
-		`Real Local Work: ${jobTitle}`,
-		`From Problem to Proof in ${jobLocation}`,
-		`${businessName}: ${jobTitle} Completed`,
-		`A Better Result for a Local Customer`,
-	];
-
-	const hashtags = [
-		`#${makeHashtag(jobLocation)}`,
-		`#${makeHashtag(primaryArea)}`,
-		`#${makeHashtag(industry)}`,
-		'#LocalBusiness',
-		'#LocalService',
-		'#CustomerProof',
-	];
+	const assets: ContentAsset[] = [
+		buildGoogleAsset({ profile, input, buckets }),
+		buildFacebookAsset({ profile, input, buckets }),
+		buildInstagramAsset({ profile, input, buckets, hashtags }),
+		buildLinkedInAsset({ profile, input, buckets }),
+		buildReelAsset({ profile, input, buckets }),
+		buildFaqAsset({ profile, input, buckets }),
+		buildEmailAsset({ profile, input, buckets }),
+	].map(asset => cleanAsset(asset, forbiddenTerms));
 
 	return {
 		summary,
-		assets: [
-			{
-				title: 'Google Business Profile Post',
-				platform: 'Google',
-				helperText:
-					'Best for local search visibility, service-area relevance, and trust.',
-				body: googlePost,
-			},
-			{
-				title: 'Facebook Post',
-				platform: 'Facebook',
-				helperText:
-					'Best for community trust, homeowner awareness, and relationship-building.',
-				body: facebookPost,
-			},
-			{
-				title: 'Instagram Caption',
-				platform: 'Instagram',
-				helperText:
-					'Best paired with a job photo, before/after image, or short video.',
-				body: instagramCaption,
-			},
-			{
-				title: 'LinkedIn Post',
-				platform: 'LinkedIn',
-				helperText: 'Best for a more professional, business-building angle.',
-				body: linkedInPost,
-			},
-			{
-				title: 'Short Reel Script',
-				platform: 'Video',
-				helperText:
-					'Best for a 20–40 second short video using job footage or simple photos.',
-				body: reelScript,
-			},
-			{
-				title: 'FAQ Content',
-				platform: 'Website / Google / Social',
-				helperText:
-					'Best for education, local SEO, and answering common customer questions.',
-				body: faq,
-			},
-			{
-				title: 'Email Newsletter Blurb',
-				platform: 'Email',
-				helperText:
-					'Best for staying visible with past customers and local leads.',
-				body: emailBlurb,
-			},
-		],
-		headlines,
+		assets,
+		headlines: buildHeadlines({ profile, input, buckets }).map(headline =>
+			cleanText(headline, forbiddenTerms),
+		),
 		hashtags,
-		weeklyPlan: [
-			{
-				day: 'Monday',
-				focus: 'Proof post',
-				post: `Share the ${jobTitle.toLowerCase()} story from ${jobLocation}.`,
-			},
-			{
-				day: 'Tuesday',
-				focus: 'Education',
-				post: `Answer the FAQ about what to do when dealing with ${customerProblem}.`,
-			},
-			{
-				day: 'Wednesday',
-				focus: 'Behind the scenes',
-				post: `Show or describe the work completed: ${workCompleted}.`,
-			},
-			{
-				day: 'Thursday',
-				focus: 'Trust builder',
-				post: `Explain why ${finalResult} matters to ${targetCustomer}.`,
-			},
-			{
-				day: 'Friday',
-				focus: 'Call to action',
-				post: cta,
-			},
-		],
+		weeklyPlan: buildWeeklyPlan({ profile, input, buckets }).map(item => ({
+			...item,
+			post: cleanText(item.post, forbiddenTerms),
+		})),
 	};
 }
