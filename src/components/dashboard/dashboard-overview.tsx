@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import {
 	ArrowRight,
 	CheckCircle2,
@@ -17,13 +17,34 @@ import {
 	CONTEXT_VAULT_STORAGE_KEY,
 	contextTypeLabels,
 } from '@/lib/context-vault-storage';
-import type { BusinessProfile, ContextItem, SavedContentPack } from '@/types';
+import type {
+	BusinessProfile,
+	ContentPackStatus,
+	ContextItem,
+	SavedContentPack,
+} from '@/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 const BUSINESS_PROFILE_STORAGE_KEY = 'localproof-business-profile';
 const SAVED_CONTENT_PACKS_STORAGE_KEY = 'localproof-saved-content-packs';
+
+const statusLabels: Record<ContentPackStatus, string> = {
+	draft: 'Draft',
+	ready: 'Ready',
+	scheduled: 'Scheduled',
+	published: 'Published',
+	archived: 'Archived',
+};
+
+const statusOptions: ContentPackStatus[] = [
+	'draft',
+	'ready',
+	'scheduled',
+	'published',
+	'archived',
+];
 
 const emptyProfile: BusinessProfile = {
 	businessName: '',
@@ -36,6 +57,10 @@ const emptyProfile: BusinessProfile = {
 	website: '',
 	wordsToAvoid: '',
 };
+
+function getPackStatus(pack: SavedContentPack): ContentPackStatus {
+	return pack.status ?? 'draft';
+}
 
 function subscribeToLocalProofStorage(callback: () => void) {
 	if (typeof window === 'undefined') {
@@ -145,7 +170,10 @@ function parseSavedPacks(snapshot: string | null): SavedContentPack[] {
 			return [];
 		}
 
-		return parsedPacks as SavedContentPack[];
+		return (parsedPacks as SavedContentPack[]).map(pack => ({
+			...pack,
+			status: pack.status ?? 'draft',
+		}));
 	} catch {
 		return [];
 	}
@@ -154,17 +182,17 @@ function parseSavedPacks(snapshot: string | null): SavedContentPack[] {
 function hasBusinessProfile(profile: BusinessProfile) {
 	return Boolean(
 		profile.businessName ||
-		profile.industry ||
-		profile.serviceArea ||
-		profile.mainServices,
+			profile.industry ||
+			profile.serviceArea ||
+			profile.mainServices,
 	);
 }
 
 function getPackTitle(pack: SavedContentPack) {
 	return (
 		pack.title ||
-		pack.input.jobTitle ||
-		pack.pack.headlines[0] ||
+		pack.input?.jobTitle ||
+		pack.pack?.headlines?.[0] ||
 		'Untitled Pack'
 	);
 }
@@ -172,19 +200,25 @@ function getPackTitle(pack: SavedContentPack) {
 function getPackLocation(pack: SavedContentPack) {
 	return (
 		pack.jobLocation ||
-		pack.input.jobLocation ||
+		pack.input?.jobLocation ||
 		pack.serviceArea ||
 		'Local area'
 	);
 }
 
 function getPackIndustry(pack: SavedContentPack) {
-	return pack.industry || pack.profile.industry || 'Local service';
+	return pack.industry || pack.profile?.industry || 'Local service';
+}
+
+function getPackSummary(pack: SavedContentPack) {
+	return pack.pack?.summary || 'No summary saved for this pack yet.';
 }
 
 function hasCarouselAsset(pack: SavedContentPack) {
-	return pack.pack.assets.some(asset =>
-		asset.title.toLowerCase().includes('carousel'),
+	return Boolean(
+		pack.pack?.assets?.some(asset =>
+			asset.title.toLowerCase().includes('carousel'),
+		),
 	);
 }
 
@@ -210,10 +244,31 @@ export function DashboardOverview() {
 	const recentPacks = savedPacks.slice(0, 3);
 	const remixedPacks = savedPacks.filter(hasCarouselAsset);
 
+	const statusCounts = useMemo(() => {
+		return savedPacks.reduce(
+			(counts, pack) => {
+				const status = getPackStatus(pack);
+
+				return {
+					...counts,
+					[status]: counts[status] + 1,
+				};
+			},
+			{
+				draft: 0,
+				ready: 0,
+				scheduled: 0,
+				published: 0,
+				archived: 0,
+			} satisfies Record<ContentPackStatus, number>,
+		);
+	}, [savedPacks]);
+
 	const profileReady = hasBusinessProfile(profile);
 	const contextReady = activeContextItems.length > 0;
 	const packReady = savedPacks.length > 0;
 	const remixReady = remixedPacks.length > 0;
+	const readyToPublishCount = statusCounts.ready + statusCounts.scheduled;
 
 	return (
 		<div className="mx-auto max-w-7xl space-y-8">
@@ -256,16 +311,16 @@ export function DashboardOverview() {
 				/>
 
 				<DashboardStatCard
-					title="Remix Progress"
-					value={remixReady ? String(remixedPacks.length) : '0'}
+					title="Ready to Publish"
+					value={String(readyToPublishCount)}
 					description={
-						remixReady
-							? 'Remixed packs detected.'
-							: 'Use remix controls after generating.'
+						readyToPublishCount > 0
+							? 'Packs are moving through the workflow.'
+							: 'Move a saved pack to Ready or Scheduled.'
 					}
-					href="/generate"
+					href="/posts"
 					icon={<RotateCcw className="size-5" />}
-					status={remixReady ? 'complete' : 'missing'}
+					status={readyToPublishCount > 0 ? 'complete' : 'missing'}
 				/>
 			</div>
 
@@ -277,8 +332,10 @@ export function DashboardOverview() {
 					remixReady={remixReady}
 				/>
 
-				<RecentSavedPacks savedPacks={recentPacks} />
+				<StatusWorkflowSummary statusCounts={statusCounts} />
 			</div>
+
+			<RecentSavedPacks savedPacks={recentPacks} />
 
 			<div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
 				<ContextVaultPreview activeContextItems={activeContextItems} />
@@ -306,7 +363,7 @@ function DashboardStatCard({
 	value: string;
 	description: string;
 	href: string;
-	icon: React.ReactNode;
+	icon: ReactNode;
 	status: 'complete' | 'missing';
 }) {
 	return (
@@ -429,6 +486,63 @@ function WorkflowProgress({
 	);
 }
 
+function StatusWorkflowSummary({
+	statusCounts,
+}: {
+	statusCounts: Record<ContentPackStatus, number>;
+}) {
+	const total = statusOptions.reduce(
+		(count, status) => count + statusCounts[status],
+		0,
+	);
+
+	return (
+		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
+				<div className="flex items-start justify-between gap-4">
+					<div>
+						<CardTitle>Draft Manager</CardTitle>
+						<p className="mt-2 text-sm leading-6 text-muted-foreground">
+							Track saved packs from draft to published.
+						</p>
+					</div>
+
+					<Badge variant="secondary">{total} total</Badge>
+				</div>
+			</CardHeader>
+
+			<CardContent className="space-y-3 p-5">
+				{statusOptions.map(status => (
+					<Link
+						key={status}
+						href="/posts"
+						className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition hover:bg-white/[0.05]"
+					>
+						<div>
+							<p className="font-semibold">{statusLabels[status]}</p>
+							<p className="mt-1 text-xs text-muted-foreground">
+								{status === 'draft'
+									? 'Still being worked on'
+									: status === 'ready'
+										? 'Ready to post'
+										: status === 'scheduled'
+											? 'Planned for publishing'
+											: status === 'published'
+												? 'Already published'
+												: 'No longer active'}
+							</p>
+						</div>
+
+						<Badge variant={statusCounts[status] > 0 ? 'default' : 'secondary'}>
+							{statusCounts[status]}
+						</Badge>
+					</Link>
+				))}
+			</CardContent>
+		</Card>
+	);
+}
+
 function RecentSavedPacks({ savedPacks }: { savedPacks: SavedContentPack[] }) {
 	return (
 		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
@@ -468,16 +582,19 @@ function RecentSavedPacks({ savedPacks }: { savedPacks: SavedContentPack[] }) {
 							className="block rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition hover:bg-white/[0.05]"
 						>
 							<div className="mb-3 flex flex-wrap gap-2">
+								<Badge variant="default">
+									{statusLabels[getPackStatus(pack)]}
+								</Badge>
 								<Badge variant="secondary">{getPackIndustry(pack)}</Badge>
 								<Badge variant="outline">{getPackLocation(pack)}</Badge>
 								{hasCarouselAsset(pack) ? (
-									<Badge variant="default">Remixed</Badge>
+									<Badge variant="secondary">Remixed</Badge>
 								) : null}
 							</div>
 
 							<p className="font-semibold">{getPackTitle(pack)}</p>
 							<p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">
-								{pack.pack.summary}
+								{getPackSummary(pack)}
 							</p>
 						</Link>
 					))
