@@ -1,7 +1,6 @@
 import Link from 'next/link';
 
 import { brand, navItems } from '@/lib/constants';
-import { Button } from '@/components/ui/button';
 import { AuthStatus } from '@/components/auth/auth-status';
 
 export function SiteHeader() {

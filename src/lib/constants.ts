@@ -31,6 +31,10 @@ export const navItems = [
 		href: '/calendar',
 	},
 	{
+		label: 'Context',
+		href: '/context',
+	},
+	{
 		label: 'Examples',
 		href: '/examples',
 	},

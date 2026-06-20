@@ -68,9 +68,11 @@ function subscribeToBusinessProfile(callback: () => void) {
 	}
 
 	window.addEventListener('storage', callback);
+	window.addEventListener('localproof-business-profile-updated', callback);
 
 	return () => {
 		window.removeEventListener('storage', callback);
+		window.removeEventListener('localproof-business-profile-updated', callback);
 	};
 }
 
@@ -130,7 +132,7 @@ export function JobContentGenerator() {
 	}, [profile]);
 
 	function updateField(field: keyof JobContentInput, value: string) {
-		setJobInput(current => ({
+		setJobInput((current: JobContentInput) => ({
 			...current,
 			[field]: value,
 		}));
@@ -200,8 +202,8 @@ export function JobContentGenerator() {
 					hasBusinessProfile={hasBusinessProfile}
 				/>
 
-				<Card className="border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
-					<CardHeader>
+				<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+					<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
 						<CardTitle>Job Details</CardTitle>
 						<p className="text-sm leading-6 text-muted-foreground">
 							Describe one real job. LocalProof turns it into a full content
@@ -286,7 +288,7 @@ export function JobContentGenerator() {
 							/>
 						</div>
 
-						<div className="space-y-3 border-t pt-5">
+						<div className="space-y-3 border-t border-white/10 pt-5">
 							<div className="flex flex-col gap-3 sm:flex-row">
 								<Button type="button" size="lg" onClick={handleGenerate}>
 									<Sparkles className="mr-2 size-4" />
@@ -336,8 +338,8 @@ function BusinessMemoryCard({
 	hasBusinessProfile: boolean;
 }) {
 	return (
-		<Card className="overflow-hidden shadow-sm">
-			<CardHeader className="border-b bg-muted/30 p-5">
+		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
 				<div className="flex items-start justify-between gap-4">
 					<div>
 						<CardTitle className="text-xl">Business Memory</CardTitle>
@@ -442,8 +444,8 @@ function GeneratedContentPack({
 }) {
 	return (
 		<div className="space-y-6">
-			<Card className="overflow-hidden shadow-sm">
-				<CardHeader className="border-b bg-muted/40">
+			<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+				<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
 					<div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
 						<div>
 							<Badge variant="secondary" className="mb-3">
@@ -499,8 +501,8 @@ function GeneratedContentPack({
 				))}
 			</div>
 
-			<Card className="shadow-sm">
-				<CardHeader>
+			<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+				<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
 					<CardTitle>Headline Options</CardTitle>
 				</CardHeader>
 
@@ -528,8 +530,8 @@ function GeneratedContentPack({
 				</CardContent>
 			</Card>
 
-			<Card className="shadow-sm">
-				<CardHeader>
+			<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+				<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
 					<CardTitle>Hashtags</CardTitle>
 				</CardHeader>
 
@@ -557,8 +559,8 @@ function GeneratedContentPack({
 				</CardContent>
 			</Card>
 
-			<Card className="shadow-sm">
-				<CardHeader>
+			<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
+				<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
 					<CardTitle>5-Day Posting Plan</CardTitle>
 					<p className="text-sm leading-6 text-muted-foreground">
 						One job can support multiple angles across the week.
@@ -589,7 +591,7 @@ function ContentAssetCard({
 }: {
 	asset: ContentAsset;
 	copied: boolean;
-	onCopy: () => void;
+	onCopy: () => Promise<void>;
 }) {
 	return (
 		<Card className="shadow-sm">
@@ -624,7 +626,7 @@ function CopyButton({
 	onClick,
 }: {
 	copied: boolean;
-	onClick: () => void;
+	onClick: () => void | Promise<void>;
 }) {
 	return (
 		<Button variant="outline" size="sm" onClick={onClick}>
