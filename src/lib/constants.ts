@@ -3,6 +3,18 @@ export const brand = {
 	tagline: 'The AI content engine for businesses that do real work.',
 	description:
 		'Turn job photos, reviews, FAQs, and service notes into local content that builds trust and brings in more calls.',
+	bg: '#050816',
+	panel: '#0A1022',
+	panelSoft: '#0F1730',
+	border: 'rgba(120, 160, 255, 0.16)',
+
+	lightBlue: '#5FB6FF',
+	sapphire: '#5B74FF',
+	cobalt: '#2954B8',
+	deepBlue: '#1F0FAF',
+
+	text: '#F5F7FB',
+	textSoft: '#A9B4D0',
 };
 
 export const visualTheme = {

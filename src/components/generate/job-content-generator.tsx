@@ -9,6 +9,7 @@ import {
 	ClipboardCheck,
 	Save,
 	Sparkles,
+	Wand2,
 } from 'lucide-react';
 
 import {
@@ -30,6 +31,7 @@ import type {
 	ContextItem,
 	JobContentInput,
 	JobContentPack,
+	SavedContentPack,
 } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -37,6 +39,77 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+
+const SAVED_CONTENT_PACKS_STORAGE_KEY = 'localproof-saved-content-packs';
+
+function subscribeToSavedPackLoader(callback: () => void) {
+	if (typeof window === 'undefined') {
+		return () => {};
+	}
+
+	window.addEventListener('storage', callback);
+	window.addEventListener('localproof-saved-content-packs-updated', callback);
+	window.addEventListener('popstate', callback);
+
+	return () => {
+		window.removeEventListener('storage', callback);
+		window.removeEventListener(
+			'localproof-saved-content-packs-updated',
+			callback,
+		);
+		window.removeEventListener('popstate', callback);
+	};
+}
+
+function getSavedPackLoadSnapshot() {
+	if (typeof window === 'undefined') {
+		return null;
+	}
+
+	const params = new URLSearchParams(window.location.search);
+
+	return JSON.stringify({
+		packId: params.get('packId'),
+		packs: window.localStorage.getItem(SAVED_CONTENT_PACKS_STORAGE_KEY),
+	});
+}
+
+function getSavedPackLoadServerSnapshot() {
+	return null;
+}
+
+function parseSavedPackToLoad(
+	snapshot: string | null,
+): SavedContentPack | null {
+	if (!snapshot) {
+		return null;
+	}
+
+	try {
+		const parsedSnapshot = JSON.parse(snapshot) as {
+			packId: string | null;
+			packs: string | null;
+		};
+
+		if (!parsedSnapshot.packId || !parsedSnapshot.packs) {
+			return null;
+		}
+
+		const parsedPacks = JSON.parse(parsedSnapshot.packs);
+
+		if (!Array.isArray(parsedPacks)) {
+			return null;
+		}
+
+		return (
+			(parsedPacks as SavedContentPack[]).find(
+				pack => pack.id === parsedSnapshot.packId,
+			) ?? null
+		);
+	} catch {
+		return null;
+	}
+}
 
 const emptyProfile: BusinessProfile = {
 	businessName: '',
@@ -174,6 +247,12 @@ export function JobContentGenerator() {
 		getContextVaultServerSnapshot,
 	);
 
+	const savedPackLoadSnapshot = useSyncExternalStore(
+		subscribeToSavedPackLoader,
+		getSavedPackLoadSnapshot,
+		getSavedPackLoadServerSnapshot,
+	);
+
 	const profile = useMemo(
 		() => parseBusinessProfile(savedProfileSnapshot),
 		[savedProfileSnapshot],
@@ -183,6 +262,10 @@ export function JobContentGenerator() {
 		return parseEnabledContextItems(contextVaultSnapshot);
 	}, [contextVaultSnapshot]);
 
+	const savedPackToLoad = useMemo(() => {
+		return parseSavedPackToLoad(savedPackLoadSnapshot);
+	}, [savedPackLoadSnapshot]);
+
 	const [jobInput, setJobInput] = useState<JobContentInput>(initialInput);
 	const [contentPack, setContentPack] = useState<JobContentPack | null>(null);
 	const [generatedContextItems, setGeneratedContextItems] = useState<
@@ -191,6 +274,9 @@ export function JobContentGenerator() {
 	const [remixHistory, setRemixHistory] = useState<ContentRemixAction[]>([]);
 	const [copiedKey, setCopiedKey] = useState<string | null>(null);
 	const [savedPackId, setSavedPackId] = useState<string | null>(null);
+	const [loadedSourcePackId, setLoadedSourcePackId] = useState<string | null>(
+		null,
+	);
 	const [error, setError] = useState<string | null>(null);
 
 	const hasBusinessProfile = useMemo(() => {
@@ -207,6 +293,21 @@ export function JobContentGenerator() {
 			...current,
 			[field]: value,
 		}));
+	}
+
+	function handleLoadSavedPack(packToLoad: SavedContentPack) {
+		setError(null);
+		setJobInput(packToLoad.input);
+		setContentPack(packToLoad.pack);
+		setGeneratedContextItems(enabledContextItems);
+		setSavedPackId(null);
+		setRemixHistory([]);
+		setLoadedSourcePackId(packToLoad.id);
+
+		toast.success('Saved pack loaded', {
+			description:
+				'You can remix it, edit the job details, or save a new version.',
+		});
 	}
 
 	function handleGenerate() {
@@ -305,6 +406,13 @@ export function JobContentGenerator() {
 	return (
 		<div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.85fr_1.15fr]">
 			<div className="space-y-6 lg:sticky lg:top-24 lg:self-start">
+				{savedPackToLoad && loadedSourcePackId !== savedPackToLoad.id ? (
+					<SavedPackLoaderCard
+						savedPack={savedPackToLoad}
+						onLoad={() => handleLoadSavedPack(savedPackToLoad)}
+					/>
+				) : null}
+
 				<BusinessMemoryCard
 					profile={profile}
 					hasBusinessProfile={hasBusinessProfile}
@@ -440,6 +548,51 @@ export function JobContentGenerator() {
 				)}
 			</div>
 		</div>
+	);
+}
+
+function SavedPackLoaderCard({
+	savedPack,
+	onLoad,
+}: {
+	savedPack: SavedContentPack;
+	onLoad: () => void;
+}) {
+	return (
+		<Card className="overflow-hidden border-[#5B74FF]/30 bg-[linear-gradient(180deg,rgba(95,182,255,0.08)_0%,rgba(10,16,34,0.98)_42%,rgba(10,16,34,1)_100%)] shadow-[0_0_35px_rgba(91,116,255,0.16)]">
+			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
+				<div className="flex items-start justify-between gap-4">
+					<div>
+						<CardTitle className="text-xl">Saved Pack Found</CardTitle>
+
+						<p className="mt-2 text-sm leading-6 text-muted-foreground">
+							Load this saved pack into the generator so you can remix it.
+						</p>
+					</div>
+
+					<Badge variant="secondary">Remix</Badge>
+				</div>
+			</CardHeader>
+
+			<CardContent className="space-y-4 p-5">
+				<div>
+					<p className="text-sm font-semibold">{savedPack.title}</p>
+					<p className="mt-2 line-clamp-3 text-sm leading-6 text-muted-foreground">
+						{savedPack.pack.summary}
+					</p>
+				</div>
+
+				<div className="flex flex-wrap gap-2">
+					<Badge variant="outline">{savedPack.jobLocation}</Badge>
+					<Badge variant="secondary">{savedPack.industry}</Badge>
+				</div>
+
+				<Button className="w-full" onClick={onLoad}>
+					<Wand2 className="mr-2 size-4" />
+					Load Pack for Remix
+				</Button>
+			</CardContent>
+		</Card>
 	);
 }
 

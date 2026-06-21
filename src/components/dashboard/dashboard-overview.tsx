@@ -182,9 +182,9 @@ function parseSavedPacks(snapshot: string | null): SavedContentPack[] {
 function hasBusinessProfile(profile: BusinessProfile) {
 	return Boolean(
 		profile.businessName ||
-			profile.industry ||
-			profile.serviceArea ||
-			profile.mainServices,
+		profile.industry ||
+		profile.serviceArea ||
+		profile.mainServices,
 	);
 }
 
@@ -729,7 +729,7 @@ function NextBestAction({
 			</CardHeader>
 
 			<CardContent className="p-5">
-				<div className="mb-5 flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-fuchsia-500 via-rose-500 to-amber-400 text-white shadow-[0_0_35px_rgba(236,72,153,0.25)]">
+				<div className="mb-5 flex size-12 items-center justify-center rounded-2xl bg-gradient-to-r from-[#5FB6FF] via-[#5B74FF] to-[#2954B8] text-white shadow-[0_0_35px_rgba(91,116,255,0.22)]">
 					<Sparkles className="size-5" />
 				</div>
 

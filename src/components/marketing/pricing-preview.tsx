@@ -30,7 +30,7 @@ export function PricingPreview() {
 							key={plan.name}
 							className={
 								plan.featured
-									? 'w-full bg-gradient-to-r from-fuchsia-500 via-rose-500 to-amber-400 text-white shadow-[0_0_35px_rgba(236,72,153,0.28)]'
+									? 'w-full bg-[linear-gradient(135deg,#081225_0%,#102347_28%,#2148A6_62%,#1A2F73_100%)]'
 									: 'w-full border-white/15 bg-white/[0.03]'
 							}
 						>

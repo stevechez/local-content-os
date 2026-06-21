@@ -8,7 +8,7 @@ export function SiteHeader() {
 		<header className="sticky top-0 z-50 border-b border-white/10 bg-background/75 backdrop-blur-xl">
 			<div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
 				<Link href="/" className="flex items-center gap-2">
-					<div className="flex size-9 items-center justify-center rounded-xl bg-gradient-to-br from-fuchsia-500 via-rose-500 to-amber-400 text-sm font-bold text-white shadow-[0_0_30px_rgba(236,72,153,0.35)]">
+					<div className="flex size-9 items-center justify-center rounded-xl bg-gradient-to-r from-[#5FB6FF] via-[#5B74FF] to-[#2954B8] text-white shadow-[0_0_35px_rgba(91,116,255,0.22)]">
 						LP
 					</div>
 					<span className="text-lg font-bold tracking-tight">{brand.name}</span>

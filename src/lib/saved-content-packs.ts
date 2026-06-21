@@ -80,6 +80,7 @@ function normalizeSavedPack(pack: Partial<SavedContentPack>): SavedContentPack {
 		id: pack.id ?? createId(),
 		createdAt: pack.createdAt ?? new Date().toISOString(),
 		updatedAt: pack.updatedAt ?? new Date().toISOString(),
+		scheduledFor: pack.scheduledFor ?? null,
 		title:
 			pack.title ??
 			input.jobTitle ??
@@ -139,6 +140,7 @@ export function saveContentPack({
 		id: createId(),
 		createdAt: new Date().toISOString(),
 		updatedAt: new Date().toISOString(),
+		scheduledFor: null,
 		title:
 			input.jobTitle.trim() || pack.headlines[0] || 'Untitled Content Pack',
 		businessName: profile.businessName || 'Local business',
@@ -188,6 +190,30 @@ export function updateSavedContentPackStatus(
 		return {
 			...pack,
 			status,
+		};
+	});
+
+	window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextPacks));
+
+	dispatchSavedPacksUpdated();
+
+	return nextPacks;
+}
+export function updateSavedContentPackSchedule(
+	id: string,
+	scheduledFor: string | null,
+) {
+	const savedPacks = getSavedContentPacks();
+
+	const nextPacks = savedPacks.map(pack => {
+		if (pack.id !== id) {
+			return pack;
+		}
+
+		return {
+			...pack,
+			scheduledFor,
+			status: scheduledFor ? 'scheduled' : pack.status,
 		};
 	});
 

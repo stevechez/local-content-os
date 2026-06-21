@@ -42,18 +42,19 @@ export type JobContentPack = {
 
 export type SavedContentPack = {
 	id: string;
+	createdAt: string;
+	title: string;
+	businessName: string;
+	industry: string;
+	serviceArea: string;
+	jobTitle: string;
+	jobLocation: string;
+	status: ContentPackStatus;
+	scheduledFor: string | null;
 	profile: BusinessProfile;
 	input: JobContentInput;
 	pack: JobContentPack;
-	createdAt: string;
 	updatedAt: string;
-	industry: string;
-	jobLocation: string;
-	title: string;
-	businessName: string;
-	serviceArea: string;
-	jobTitle: string;
-	status: ContentPackStatus;
 };
 
 export type ContextItemType =

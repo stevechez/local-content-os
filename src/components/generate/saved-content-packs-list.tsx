@@ -8,10 +8,11 @@ import {
 	ClipboardCheck,
 	Plus,
 	Trash2,
+	Wand2,
 } from 'lucide-react';
-
 import {
 	deleteSavedContentPack,
+	updateSavedContentPackSchedule,
 	updateSavedContentPackStatus,
 } from '@/lib/saved-content-packs';
 import type {
@@ -22,6 +23,7 @@ import type {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 
 const SAVED_CONTENT_PACKS_STORAGE_KEY = 'localproof-saved-content-packs';
 
@@ -54,6 +56,18 @@ const statusFilterLabels: Record<StatusFilter, string> = {
 
 function getPackStatus(pack: SavedContentPack): ContentPackStatus {
 	return pack.status ?? 'draft';
+}
+
+function formatScheduledDate(scheduledFor: string | null) {
+	if (!scheduledFor) {
+		return 'Not scheduled';
+	}
+
+	return new Date(`${scheduledFor}T12:00:00`).toLocaleDateString(undefined, {
+		month: 'short',
+		day: 'numeric',
+		year: 'numeric',
+	});
 }
 
 function subscribeToSavedContentPacks(callback: () => void) {
@@ -168,6 +182,10 @@ export function SavedContentPacksList() {
 		updateSavedContentPackStatus(id, status);
 	}
 
+	function handleScheduleChange(id: string, scheduledFor: string | null) {
+		updateSavedContentPackSchedule(id, scheduledFor);
+	}
+
 	async function copyText(key: string, text: string) {
 		try {
 			await navigator.clipboard.writeText(text);
@@ -249,6 +267,11 @@ export function SavedContentPacksList() {
 							<p className="mt-3 text-xs text-muted-foreground">
 								Saved {new Date(pack.createdAt).toLocaleDateString()}
 							</p>
+							{pack.scheduledFor ? (
+								<p className="mt-1 text-xs text-muted-foreground">
+									Scheduled {formatScheduledDate(pack.scheduledFor)}
+								</p>
+							) : null}
 						</button>
 					))
 				)}
@@ -263,6 +286,9 @@ export function SavedContentPacksList() {
 						onDelete={() => handleDelete(expandedPack.id)}
 						onStatusChange={(status: ContentPackStatus) =>
 							handleStatusChange(expandedPack.id, status)
+						}
+						onScheduleChange={scheduledFor =>
+							handleScheduleChange(expandedPack.id, scheduledFor)
 						}
 					/>
 				) : null}
@@ -307,12 +333,14 @@ function SavedPackDetail({
 	onCopy,
 	onDelete,
 	onStatusChange,
+	onScheduleChange,
 }: {
 	pack: SavedContentPack;
 	copiedKey: string | null;
 	onCopy: (key: string, text: string) => Promise<void>;
 	onDelete: () => void;
 	onStatusChange: (status: ContentPackStatus) => void;
+	onScheduleChange: (scheduledFor: string | null) => void;
 }) {
 	return (
 		<div className="space-y-6">
@@ -352,6 +380,27 @@ function SavedPackDetail({
 									status={getPackStatus(pack)}
 									onChange={onStatusChange}
 								/>
+								<div className="grid gap-2 pt-2">
+									<label
+										htmlFor={`scheduledFor-${pack.id}`}
+										className="text-sm font-medium"
+									>
+										Scheduled date
+									</label>
+
+									<Input
+										id={`scheduledFor-${pack.id}`}
+										type="date"
+										value={pack.scheduledFor ?? ''}
+										onChange={event =>
+											onScheduleChange(event.target.value || null)
+										}
+									/>
+
+									<p className="text-xs leading-5 text-muted-foreground">
+										Current schedule: {formatScheduledDate(pack.scheduledFor)}
+									</p>
+								</div>
 							</div>
 						</div>
 
@@ -367,6 +416,13 @@ function SavedPackDetail({
 									<Clipboard className="mr-2 size-4" />
 								)}
 								Copy
+							</Button>
+
+							<Button variant="outline" size="sm" asChild>
+								<Link href={`/generate?packId=${pack.id}`}>
+									<Wand2 className="mr-2 size-4" />
+									Remix
+								</Link>
 							</Button>
 
 							<Button variant="outline" size="sm" onClick={onDelete}>
