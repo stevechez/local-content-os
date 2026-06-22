@@ -43,13 +43,10 @@ export function HeroSection() {
 							className="group bg-[linear-gradient(135deg,#081225_0%,#102347_28%,#2148A6_62%,#1A2F73_100%)] text-white shadow-[0_0_28px_rgba(91,116,255,0.22)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[linear-gradient(135deg,#0B1730_0%,#18376F_30%,#2D5BD0_65%,#203C8C_100%)] hover:shadow-[0_0_40px_rgba(95,182,255,0.32)]"
 							asChild
 						>
-							<Link href="/onboarding">
-								Create My First Content Pack
-								<ArrowRight className="ml-2 size-4 transition-transform duration-300 group-hover:translate-x-1" />
-							</Link>
+							<Link href="/signup">Create Your First Content Pack</Link>
 						</Button>
 						<Button size="lg" variant="outline" className="h-12 px-6" asChild>
-							<Link href="/examples">See Example Output</Link>
+							<Link href="/examples">See Examples</Link>
 						</Button>{' '}
 					</div>
 

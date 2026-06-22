@@ -55,7 +55,7 @@ export function AuthCard({ mode }: AuthCardProps) {
 				email,
 				password,
 				options: {
-					emailRedirectTo: `${window.location.origin}/dashboard`,
+					emailRedirectTo: `${window.location.origin}/onboarding`,
 				},
 			});
 
@@ -103,6 +103,7 @@ export function AuthCard({ mode }: AuthCardProps) {
 
 		window.setTimeout(() => {
 			router.push('/dashboard');
+			router.refresh();
 		}, 600);
 	}
 
