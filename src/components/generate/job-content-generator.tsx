@@ -1018,6 +1018,54 @@ function SkillBadgesCard({
 	);
 }
 
+function GeneratedPackActionBar({
+	pack,
+	copiedKey,
+	savedPackId,
+	onCopy,
+	onSave,
+}: {
+	pack: JobContentPack;
+	copiedKey: string | null;
+	savedPackId: string | null;
+	onCopy: (key: string, text: string) => Promise<void>;
+	onSave: () => void;
+}) {
+	return (
+		<Card className="overflow-hidden border-[#5B74FF]/30 bg-white/[0.04] shadow-sm backdrop-blur">
+			<CardContent className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
+				<div>
+					<p className="font-semibold">Content pack ready</p>
+					<p className="mt-1 text-sm leading-6 text-muted-foreground">
+						Save this pack so you can reuse, schedule, or repurpose it later.
+					</p>
+				</div>
+
+				<div className="flex flex-col gap-2 sm:flex-row">
+					<Button size="sm" onClick={onSave} disabled={Boolean(savedPackId)}>
+						{savedPackId ? (
+							<>
+								<CheckCircle2 className="mr-2 size-4" />
+								Saved
+							</>
+						) : (
+							<>
+								<Save className="mr-2 size-4" />
+								Save Pack
+							</>
+						)}
+					</Button>
+
+					<CopyButton
+						copied={copiedKey === 'summary'}
+						onClick={() => onCopy('summary', pack.summary)}
+					/>
+				</div>
+			</CardContent>
+		</Card>
+	);
+}
+
 function GeneratedContentPack({
 	pack,
 	copiedKey,
@@ -1041,6 +1089,14 @@ function GeneratedContentPack({
 }) {
 	return (
 		<div className="space-y-6">
+			<GeneratedPackActionBar
+				pack={pack}
+				copiedKey={copiedKey}
+				savedPackId={savedPackId}
+				onCopy={onCopy}
+				onSave={onSave}
+			/>
+
 			{pack.score ? (
 				<LocalProofScoreCard
 					score={pack.score}

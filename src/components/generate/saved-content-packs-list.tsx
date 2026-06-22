@@ -9,6 +9,7 @@ import {
 	Plus,
 	Trash2,
 	Wand2,
+	RefreshCcw,
 } from 'lucide-react';
 import {
 	deleteSavedContentPack,
@@ -422,6 +423,13 @@ function SavedPackDetail({
 								<Link href={`/generate?packId=${pack.id}`}>
 									<Wand2 className="mr-2 size-4" />
 									Remix
+								</Link>
+							</Button>
+
+							<Button variant="outline" size="sm" asChild>
+								<Link href={`/repurpose?packId=${pack.id}`}>
+									<RefreshCcw className="mr-2 size-4" />
+									Repurpose
 								</Link>
 							</Button>
 
