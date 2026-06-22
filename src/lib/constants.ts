@@ -54,6 +54,10 @@ export const navItems = [
 		label: 'Pricing',
 		href: '/#pricing',
 	},
+	{
+		label: 'Queue',
+		href: '/queue',
+	},
 ];
 
 export const contentTypes = [
