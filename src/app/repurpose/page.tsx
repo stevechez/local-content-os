@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, RefreshCcw } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 
 import { RepurposePackTool } from '@/components/repurpose/repurpose-pack-tool';
 import { SiteHeader } from '@/components/marketing/site-header';

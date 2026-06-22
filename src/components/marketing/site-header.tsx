@@ -1,29 +1,35 @@
 import Link from 'next/link';
 
-import { brand, navItems } from '@/lib/constants';
 import { AuthStatus } from '@/components/auth/auth-status';
 
 export function SiteHeader() {
 	return (
-		<header className="sticky top-0 z-50 border-b border-white/10 bg-background/75 backdrop-blur-xl">
-			<div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
-				<Link href="/" className="flex items-center gap-2">
-					<div className="flex size-9 items-center justify-center rounded-xl bg-gradient-to-r from-[#5FB6FF] via-[#5B74FF] to-[#2954B8] text-white shadow-[0_0_35px_rgba(91,116,255,0.22)]">
-						LP
-					</div>
-					<span className="text-lg font-bold tracking-tight">{brand.name}</span>
+		<header className="sticky top-0 z-50 border-b border-white/10 bg-background/80 backdrop-blur">
+			<div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+				<Link href="/" className="text-xl font-bold tracking-tight">
+					LocalProof
 				</Link>
 
-				<nav className="hidden items-center gap-8 md:flex">
-					{navItems.map(item => (
-						<Link
-							key={item.href}
-							href={item.href}
-							className="text-sm font-medium text-muted-foreground transition hover:text-foreground"
-						>
-							{item.label}
-						</Link>
-					))}
+				<nav className="hidden items-center gap-8 text-sm font-medium text-muted-foreground md:flex">
+					<Link href="/examples" className="transition hover:text-foreground">
+						Examples
+					</Link>
+
+					<Link href="/pricing" className="transition hover:text-foreground">
+						Pricing
+					</Link>
+
+					<Link href="/generate" className="transition hover:text-foreground">
+						Generate
+					</Link>
+
+					<Link href="/posts" className="transition hover:text-foreground">
+						Saved Packs
+					</Link>
+
+					<Link href="/repurpose" className="transition hover:text-foreground">
+						Repurpose
+					</Link>
 				</nav>
 
 				<AuthStatus />
