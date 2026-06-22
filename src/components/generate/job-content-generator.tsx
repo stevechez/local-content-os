@@ -12,8 +12,10 @@ import {
 	Wand2,
 } from 'lucide-react';
 import { improveContentPackScore } from '@/lib/improve-content-pack-score';
-import { scoreContentPack } from '@/lib/score-content-pack';
-
+import {
+	getActiveContentSkills,
+	scoreContentPackWithSkills,
+} from '@/lib/skill-aware-score';
 import {
 	contentRemixActions,
 	remixContentPack,
@@ -320,10 +322,11 @@ export function JobContentGenerator() {
 	function attachScore(pack: JobContentPack, input: JobContentInput) {
 		return {
 			...pack,
-			score: scoreContentPack({
+			score: scoreContentPackWithSkills({
 				profile,
 				input,
 				pack,
+				contextItems: enabledContextItems,
 			}),
 		};
 	}
@@ -973,6 +976,48 @@ function RemixControls({
 	);
 }
 
+function SkillBadgesCard({
+	enabledContextItems,
+}: {
+	enabledContextItems: ContextItem[];
+}) {
+	const activeSkills = getActiveContentSkills(enabledContextItems);
+
+	if (activeSkills.length === 0) {
+		return null;
+	}
+
+	return (
+		<Card className="overflow-hidden border-[#5B74FF]/20 bg-white/[0.04] shadow-sm backdrop-blur">
+			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
+				<div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+					<div>
+						<CardTitle>Skills Used</CardTitle>
+
+						<p className="mt-2 text-sm leading-6 text-muted-foreground">
+							This content pack was generated with active prebuilt content
+							skills from your Context Vault.
+						</p>
+					</div>
+
+					<Badge variant="secondary">
+						{activeSkills.length} skill
+						{activeSkills.length === 1 ? '' : 's'}
+					</Badge>
+				</div>
+			</CardHeader>
+
+			<CardContent className="flex flex-wrap gap-2 p-5">
+				{activeSkills.map(skill => (
+					<Badge key={skill.id} variant="outline">
+						✓ {skill.title}
+					</Badge>
+				))}
+			</CardContent>
+		</Card>
+	);
+}
+
 function GeneratedContentPack({
 	pack,
 	copiedKey,
@@ -1004,6 +1049,8 @@ function GeneratedContentPack({
 			) : (
 				<ScoreUnavailableCard onImproveScore={onImproveScore} />
 			)}
+
+			<SkillBadgesCard enabledContextItems={enabledContextItems} />
 
 			<ActiveContextCard enabledContextItems={enabledContextItems} />
 			<RemixControls remixHistory={remixHistory} onRemix={onRemix} />

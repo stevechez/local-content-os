@@ -4,8 +4,7 @@ import type {
 	JobContentInput,
 	JobContentPack,
 } from '@/types';
-import { scoreContentPack } from '@/lib/score-content-pack';
-
+import { scoreContentPackWithSkills } from '@/lib/skill-aware-score';
 function cleanLine(value: string | undefined, fallback: string) {
 	const cleaned = value?.trim();
 
@@ -147,10 +146,11 @@ export function improveContentPackScore({
 
 	return {
 		...improvedPack,
-		score: scoreContentPack({
+		score: scoreContentPackWithSkills({
 			profile,
 			input,
 			pack: improvedPack,
+			contextItems,
 		}),
 	};
 }
