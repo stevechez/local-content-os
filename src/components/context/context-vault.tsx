@@ -11,6 +11,7 @@ import {
 	Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { ContentSkillImporter } from '@/components/context/content-skill-importer';
 
 import {
 	addContextItem,
@@ -96,6 +97,8 @@ export function ContextVault() {
 	return (
 		<div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.85fr_1.15fr]">
 			<div className="space-y-6 lg:sticky lg:top-24 lg:self-start">
+				<ContentSkillImporter />
+
 				<ContextForm />
 
 				<Card className="border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
