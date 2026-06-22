@@ -1033,34 +1033,59 @@ function GeneratedPackActionBar({
 }) {
 	return (
 		<Card className="overflow-hidden border-[#5B74FF]/30 bg-white/[0.04] shadow-sm backdrop-blur">
-			<CardContent className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
-				<div>
-					<p className="font-semibold">Content pack ready</p>
-					<p className="mt-1 text-sm leading-6 text-muted-foreground">
-						Save this pack so you can reuse, schedule, or repurpose it later.
-					</p>
+			<CardContent className="space-y-4 p-5">
+				<div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+					<div>
+						<p className="font-semibold">Content pack ready</p>
+						<p className="mt-1 text-sm leading-6 text-muted-foreground">
+							Save this pack so you can reuse, schedule, or repurpose it later.
+						</p>
+					</div>
+
+					<div className="flex flex-col gap-2 sm:flex-row">
+						<Button size="sm" onClick={onSave} disabled={Boolean(savedPackId)}>
+							{savedPackId ? (
+								<>
+									<CheckCircle2 className="mr-2 size-4" />
+									Saved
+								</>
+							) : (
+								<>
+									<Save className="mr-2 size-4" />
+									Save Pack
+								</>
+							)}
+						</Button>
+
+						<CopyButton
+							copied={copiedKey === 'summary'}
+							onClick={() => onCopy('summary', pack.summary)}
+						/>
+					</div>
 				</div>
 
-				<div className="flex flex-col gap-2 sm:flex-row">
-					<Button size="sm" onClick={onSave} disabled={Boolean(savedPackId)}>
-						{savedPackId ? (
-							<>
-								<CheckCircle2 className="mr-2 size-4" />
-								Saved
-							</>
-						) : (
-							<>
-								<Save className="mr-2 size-4" />
-								Save Pack
-							</>
-						)}
-					</Button>
+				{savedPackId ? (
+					<div className="rounded-2xl border border-[#5B74FF]/25 bg-[#5B74FF]/10 p-4">
+						<p className="font-semibold">What happens next?</p>
 
-					<CopyButton
-						copied={copiedKey === 'summary'}
-						onClick={() => onCopy('summary', pack.summary)}
-					/>
-				</div>
+						<p className="mt-2 text-sm leading-6 text-muted-foreground">
+							This pack is now saved. Go to Saved Packs to schedule it, copy
+							assets, remix it, or repurpose it into new content angles.
+						</p>
+
+						<div className="mt-4 flex flex-wrap gap-2">
+							<Button variant="outline" size="sm" asChild>
+								<Link href="/posts">View Saved Packs</Link>
+							</Button>
+
+							<Button variant="outline" size="sm" asChild>
+								<Link href={`/repurpose?packId=${savedPackId}`}>
+									Repurpose This Pack
+								</Link>
+							</Button>
+						</div>
+					</div>
+				) : null}
 			</CardContent>
 		</Card>
 	);
