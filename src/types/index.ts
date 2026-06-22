@@ -38,6 +38,7 @@ export type JobContentPack = {
 	headlines: string[];
 	hashtags: string[];
 	weeklyPlan: WeeklyPlanItem[];
+	score?: ContentPackScore;
 };
 
 export type SavedContentPack = {
@@ -55,6 +56,31 @@ export type SavedContentPack = {
 	input: JobContentInput;
 	pack: JobContentPack;
 	updatedAt: string;
+	notes: string;
+	checklist: ContentPackChecklist;
+};
+
+export type ContentScoreFactor = {
+	label: string;
+	score: number;
+	maxScore: number;
+	feedback: string;
+};
+
+export type ContentPackScore = {
+	total: number;
+	grade: 'Needs Work' | 'Good' | 'Strong' | 'Excellent';
+	strengths: string[];
+	improvements: string[];
+	factors: ContentScoreFactor[];
+};
+
+export type ContentPackChecklist = {
+	photoSelected: boolean;
+	copyReviewed: boolean;
+	ctaChecked: boolean;
+	customerApproved: boolean;
+	readyToPublish: boolean;
 };
 
 export type ContextItemType =

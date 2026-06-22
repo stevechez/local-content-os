@@ -1,5 +1,6 @@
 import type {
 	BusinessProfile,
+	ContentPackChecklist,
 	ContentPackStatus,
 	JobContentInput,
 	JobContentPack,
@@ -37,8 +38,20 @@ const emptyPack: JobContentPack = {
 	weeklyPlan: [],
 };
 
+const emptyChecklist: ContentPackChecklist = {
+	photoSelected: false,
+	copyReviewed: false,
+	ctaChecked: false,
+	customerApproved: false,
+	readyToPublish: false,
+};
+
 function canUseStorage() {
-	return typeof window !== 'undefined' && Boolean(window.localStorage);
+	try {
+		return typeof window !== 'undefined' && Boolean(window.localStorage);
+	} catch {
+		return false;
+	}
 }
 
 function createId() {
@@ -46,7 +59,7 @@ function createId() {
 		return crypto.randomUUID();
 	}
 
-	return `pack-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+	return 'pack-' + Date.now() + '-' + Math.random().toString(36).slice(2);
 }
 
 function dispatchSavedPacksUpdated() {
@@ -55,6 +68,15 @@ function dispatchSavedPacksUpdated() {
 	}
 
 	window.dispatchEvent(new Event('localproof-saved-content-packs-updated'));
+}
+
+function writeSavedPacks(savedPacks: SavedContentPack[]) {
+	if (!canUseStorage()) {
+		return;
+	}
+
+	window.localStorage.setItem(STORAGE_KEY, JSON.stringify(savedPacks));
+	dispatchSavedPacksUpdated();
 }
 
 function normalizeStatus(status: unknown): ContentPackStatus {
@@ -71,16 +93,25 @@ function normalizeStatus(status: unknown): ContentPackStatus {
 	return 'draft';
 }
 
+function normalizeChecklist(
+	checklist: Partial<ContentPackChecklist> | undefined,
+): ContentPackChecklist {
+	return {
+		...emptyChecklist,
+		...(checklist ?? {}),
+	};
+}
+
 function normalizeSavedPack(pack: Partial<SavedContentPack>): SavedContentPack {
 	const profile = pack.profile ?? emptyProfile;
 	const input = pack.input ?? emptyInput;
 	const contentPack = pack.pack ?? emptyPack;
+	const now = new Date().toISOString();
 
 	return {
 		id: pack.id ?? createId(),
-		createdAt: pack.createdAt ?? new Date().toISOString(),
-		updatedAt: pack.updatedAt ?? new Date().toISOString(),
-		scheduledFor: pack.scheduledFor ?? null,
+		createdAt: pack.createdAt ?? now,
+		updatedAt: pack.updatedAt ?? pack.createdAt ?? now,
 		title:
 			pack.title ??
 			input.jobTitle ??
@@ -93,6 +124,9 @@ function normalizeSavedPack(pack: Partial<SavedContentPack>): SavedContentPack {
 		jobTitle: pack.jobTitle ?? input.jobTitle ?? 'Local service job',
 		jobLocation: pack.jobLocation ?? input.jobLocation ?? 'Local area',
 		status: normalizeStatus(pack.status),
+		scheduledFor: pack.scheduledFor ?? null,
+		notes: pack.notes ?? '',
+		checklist: normalizeChecklist(pack.checklist),
 		profile,
 		input,
 		pack: contentPack,
@@ -135,12 +169,12 @@ export function saveContentPack({
 	pack: JobContentPack;
 }) {
 	const savedPacks = getSavedContentPacks();
+	const now = new Date().toISOString();
 
 	const savedPack: SavedContentPack = {
 		id: createId(),
-		createdAt: new Date().toISOString(),
-		updatedAt: new Date().toISOString(),
-		scheduledFor: null,
+		createdAt: now,
+		updatedAt: now,
 		title:
 			input.jobTitle.trim() || pack.headlines[0] || 'Untitled Content Pack',
 		businessName: profile.businessName || 'Local business',
@@ -149,29 +183,24 @@ export function saveContentPack({
 		jobTitle: input.jobTitle || 'Local service job',
 		jobLocation: input.jobLocation || 'Local area',
 		status: 'draft',
+		scheduledFor: null,
+		notes: '',
+		checklist: { ...emptyChecklist },
 		profile,
 		input,
 		pack,
 	};
 
-	window.localStorage.setItem(
-		STORAGE_KEY,
-		JSON.stringify([savedPack, ...savedPacks]),
-	);
-
-	dispatchSavedPacksUpdated();
+	writeSavedPacks([savedPack, ...savedPacks]);
 
 	return savedPack;
 }
 
 export function deleteSavedContentPack(id: string) {
 	const savedPacks = getSavedContentPacks();
-
 	const nextPacks = savedPacks.filter(pack => pack.id !== id);
 
-	window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextPacks));
-
-	dispatchSavedPacksUpdated();
+	writeSavedPacks(nextPacks);
 
 	return nextPacks;
 }
@@ -190,15 +219,15 @@ export function updateSavedContentPackStatus(
 		return {
 			...pack,
 			status,
+			updatedAt: new Date().toISOString(),
 		};
 	});
 
-	window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextPacks));
-
-	dispatchSavedPacksUpdated();
+	writeSavedPacks(nextPacks);
 
 	return nextPacks;
 }
+
 export function updateSavedContentPackSchedule(
 	id: string,
 	scheduledFor: string | null,
@@ -210,16 +239,67 @@ export function updateSavedContentPackSchedule(
 			return pack;
 		}
 
+		const nextStatus: ContentPackStatus = scheduledFor
+			? 'scheduled'
+			: pack.status === 'scheduled'
+				? 'ready'
+				: pack.status;
+
 		return {
 			...pack,
 			scheduledFor,
-			status: scheduledFor ? 'scheduled' : pack.status,
+			status: nextStatus,
+			updatedAt: new Date().toISOString(),
 		};
 	});
 
-	window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextPacks));
+	writeSavedPacks(nextPacks);
 
-	dispatchSavedPacksUpdated();
+	return nextPacks;
+}
+
+export function updateSavedContentPackNotes(id: string, notes: string) {
+	const savedPacks = getSavedContentPacks();
+
+	const nextPacks = savedPacks.map(pack => {
+		if (pack.id !== id) {
+			return pack;
+		}
+
+		return {
+			...pack,
+			notes,
+			updatedAt: new Date().toISOString(),
+		};
+	});
+
+	writeSavedPacks(nextPacks);
+
+	return nextPacks;
+}
+
+export function updateSavedContentPackChecklist(
+	id: string,
+	checklistUpdates: Partial<ContentPackChecklist>,
+) {
+	const savedPacks = getSavedContentPacks();
+
+	const nextPacks = savedPacks.map(pack => {
+		if (pack.id !== id) {
+			return pack;
+		}
+
+		return {
+			...pack,
+			checklist: normalizeChecklist({
+				...pack.checklist,
+				...checklistUpdates,
+			}),
+			updatedAt: new Date().toISOString(),
+		};
+	});
+
+	writeSavedPacks(nextPacks);
 
 	return nextPacks;
 }

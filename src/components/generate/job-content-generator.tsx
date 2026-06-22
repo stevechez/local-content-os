@@ -11,6 +11,8 @@ import {
 	Sparkles,
 	Wand2,
 } from 'lucide-react';
+import { improveContentPackScore } from '@/lib/improve-content-pack-score';
+import { scoreContentPack } from '@/lib/score-content-pack';
 
 import {
 	contentRemixActions,
@@ -28,6 +30,7 @@ import {
 import type {
 	BusinessProfile,
 	ContentAsset,
+	ContentPackScore,
 	ContextItem,
 	JobContentInput,
 	JobContentPack,
@@ -298,7 +301,11 @@ export function JobContentGenerator() {
 	function handleLoadSavedPack(packToLoad: SavedContentPack) {
 		setError(null);
 		setJobInput(packToLoad.input);
-		setContentPack(packToLoad.pack);
+		setContentPack(
+			packToLoad.pack.score
+				? packToLoad.pack
+				: attachScore(packToLoad.pack, packToLoad.input),
+		);
 		setGeneratedContextItems(enabledContextItems);
 		setSavedPackId(null);
 		setRemixHistory([]);
@@ -310,13 +317,30 @@ export function JobContentGenerator() {
 		});
 	}
 
+	function attachScore(pack: JobContentPack, input: JobContentInput) {
+		return {
+			...pack,
+			score: scoreContentPack({
+				profile,
+				input,
+				pack,
+			}),
+		};
+	}
+
 	function handleGenerate() {
 		try {
 			setError(null);
 
-			const pack = generateContentPack(profile, jobInput, enabledContextItems);
+			const generatedPack = generateContentPack(
+				profile,
+				jobInput,
+				enabledContextItems,
+			);
 
-			setContentPack(pack);
+			const scoredPack = attachScore(generatedPack, jobInput);
+
+			setContentPack(scoredPack);
 			setGeneratedContextItems(enabledContextItems);
 			setSavedPackId(null);
 			setRemixHistory([]);
@@ -330,14 +354,15 @@ export function JobContentGenerator() {
 		try {
 			setError(null);
 
-			const pack = generateContentPack(
+			const generatedPack = generateContentPack(
 				profile,
 				sampleInput,
 				enabledContextItems,
 			);
 
-			setGeneratedContextItems(enabledContextItems);
+			const pack = attachScore(generatedPack, sampleInput);
 
+			setGeneratedContextItems(enabledContextItems);
 			setJobInput(sampleInput);
 			setContentPack(pack);
 			setSavedPackId(null);
@@ -346,6 +371,32 @@ export function JobContentGenerator() {
 			console.error('Failed to load sample content pack:', caughtError);
 			setError('Something went wrong while loading the sample pack.');
 		}
+	}
+
+	function handleImproveScore() {
+		if (!contentPack) {
+			return;
+		}
+
+		const improvedPack = improveContentPackScore({
+			pack: contentPack,
+			profile,
+			input: jobInput,
+			contextItems: generatedContextItems,
+		});
+
+		setContentPack(improvedPack);
+		setSavedPackId(null);
+		const improveAction: ContentRemixAction = 'stronger-cta';
+
+		setRemixHistory((current: ContentRemixAction[]) =>
+			[improveAction, ...current].slice(0, 5),
+		);
+
+		toast.success('Score improved', {
+			description:
+				'LocalProof strengthened the proof, CTA, and local trust signals.',
+		});
 	}
 
 	function handleRemix(action: ContentRemixAction) {
@@ -542,6 +593,7 @@ export function JobContentGenerator() {
 						onCopy={copyText}
 						onSave={handleSavePack}
 						onRemix={handleRemix}
+						onImproveScore={handleImproveScore}
 					/>
 				) : (
 					<EmptyOutputState onLoadSample={loadSample} />
@@ -930,6 +982,7 @@ function GeneratedContentPack({
 	onCopy,
 	onSave,
 	onRemix,
+	onImproveScore,
 }: {
 	pack: JobContentPack;
 	copiedKey: string | null;
@@ -939,9 +992,19 @@ function GeneratedContentPack({
 	onCopy: (key: string, text: string) => Promise<void>;
 	onSave: () => void;
 	onRemix: (action: ContentRemixAction) => void;
+	onImproveScore: () => void;
 }) {
 	return (
 		<div className="space-y-6">
+			{pack.score ? (
+				<LocalProofScoreCard
+					score={pack.score}
+					onImproveScore={onImproveScore}
+				/>
+			) : (
+				<ScoreUnavailableCard onImproveScore={onImproveScore} />
+			)}
+
 			<ActiveContextCard enabledContextItems={enabledContextItems} />
 			<RemixControls remixHistory={remixHistory} onRemix={onRemix} />
 			<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
@@ -1081,6 +1144,141 @@ function GeneratedContentPack({
 				</CardContent>
 			</Card>
 		</div>
+	);
+}
+
+function LocalProofScoreCard({
+	score,
+	onImproveScore,
+}: {
+	score: ContentPackScore;
+	onImproveScore: () => void;
+}) {
+	return (
+		<Card className="overflow-hidden border-[#5B74FF]/30 bg-[linear-gradient(180deg,rgba(95,182,255,0.08)_0%,rgba(10,16,34,0.98)_38%,rgba(10,16,34,1)_100%)] shadow-[0_0_35px_rgba(91,116,255,0.14)]">
+			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
+				<div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+					<div>
+						<Badge variant="secondary" className="mb-3">
+							LocalProof Score
+						</Badge>
+
+						<CardTitle className="text-3xl">
+							{score.total}/100 · {score.grade}
+						</CardTitle>
+
+						<p className="mt-2 text-sm leading-6 text-muted-foreground">
+							Scored for local trust, proof, clarity, CTA strength, and reuse
+							value.
+						</p>
+
+						<Button className="mt-5" onClick={onImproveScore}>
+							<Wand2 className="mr-2 size-4" />
+							Improve Score
+						</Button>
+					</div>
+				</div>
+			</CardHeader>
+
+			<CardContent className="space-y-5 p-5">
+				<div className="grid gap-3 md:grid-cols-2">
+					{score.factors.map(factor => (
+						<div
+							key={factor.label}
+							className="rounded-2xl border border-white/10 bg-white/[0.03] p-4"
+						>
+							<div className="mb-2 flex items-center justify-between gap-3">
+								<p className="font-semibold">{factor.label}</p>
+
+								<Badge variant="outline">
+									{factor.score}/{factor.maxScore}
+								</Badge>
+							</div>
+
+							<p className="text-sm leading-6 text-muted-foreground">
+								{factor.feedback}
+							</p>
+						</div>
+					))}
+				</div>
+
+				<div className="grid gap-4 md:grid-cols-2">
+					<div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+						<p className="mb-3 font-semibold">What is working</p>
+
+						<div className="space-y-2">
+							{score.strengths.length > 0 ? (
+								score.strengths.map(item => (
+									<p
+										key={item}
+										className="text-sm leading-6 text-muted-foreground"
+									>
+										✓ {item}
+									</p>
+								))
+							) : (
+								<p className="text-sm leading-6 text-muted-foreground">
+									Generate or improve this pack to identify strengths.
+								</p>
+							)}
+						</div>
+					</div>
+
+					<div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+						<p className="mb-3 font-semibold">Improve next</p>
+
+						<div className="space-y-2">
+							{score.improvements.length > 0 ? (
+								score.improvements.map(item => (
+									<p
+										key={item}
+										className="text-sm leading-6 text-muted-foreground"
+									>
+										→ {item}
+									</p>
+								))
+							) : (
+								<p className="text-sm leading-6 text-muted-foreground">
+									This pack is already in strong shape.
+								</p>
+							)}
+						</div>
+					</div>
+				</div>
+			</CardContent>
+		</Card>
+	);
+}
+
+function ScoreUnavailableCard({
+	onImproveScore,
+}: {
+	onImproveScore: () => void;
+}) {
+	return (
+		<Card className="overflow-hidden border-[#5B74FF]/20 bg-white/[0.04] shadow-sm backdrop-blur">
+			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
+				<div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+					<div>
+						<Badge variant="secondary" className="mb-3">
+							LocalProof Score
+						</Badge>
+
+						<CardTitle className="text-3xl">Not scored yet</CardTitle>
+
+						<p className="mt-2 text-sm leading-6 text-muted-foreground">
+							This pack was created before scoring was added. Improve it once to
+							create a scored version.
+						</p>
+
+						<Button className="mt-5" onClick={onImproveScore}>
+							<Wand2 className="mr-2 size-4" />
+							Improve Score
+						</Button>
+					</div>
+				</div>
+			</CardHeader>
+		</Card>
 	);
 }
 
