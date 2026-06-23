@@ -1,139 +1,116 @@
 import Link from 'next/link';
-import {
-	ArrowRight,
-	CheckCircle2,
-	Mail,
-	MapPin,
-	MessageSquareText,
-	Video,
-	Wrench,
-} from 'lucide-react';
-
+import { ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 
-const outputs = [
+const pains = [
 	{
-		icon: MapPin,
-		title: 'Google Business update',
-		text: 'Same-day garage door spring replacement completed in Aptos, CA. The homeowner’s door was stuck halfway open, and we restored safe operation the same day.',
+		who: 'The contractor',
+		quote: 'We do great work. Nobody knows about it.',
+		detail:
+			'Every finished job is proof that disappears. No time to write posts after a 10-hour day on the tools.',
 	},
 	{
-		icon: MessageSquareText,
-		title: 'Facebook post',
-		text: 'A garage door stuck halfway open is more than frustrating. It can become a security issue fast. Today we helped an Aptos homeowner get their door moving safely again.',
+		who: 'The plumber',
+		quote: 'I tried posting but it sounds fake when I write it.',
+		detail:
+			"Generic AI content doesn't mention your town, your customer, or the actual problem you solved. It sounds like nobody.",
 	},
 	{
-		icon: Video,
-		title: 'Short video script',
-		text: '“Is your garage door stuck halfway open? Don’t force it. A broken spring can make the door unsafe to move by hand...”',
+		who: 'The roofer',
+		quote: 'I started posting, then just… stopped.',
+		detail:
+			'Consistency breaks under daily pressure. Calls, crews, invoices, estimates. Content always loses.',
 	},
 	{
-		icon: Mail,
-		title: 'Follow-up email',
-		text: 'Hi Sarah, glad we could get your garage door working safely again today. If you notice any unusual noise or trouble closing, just reply here.',
+		who: 'The HVAC tech',
+		quote: "I know I should be doing this. I just don't know how.",
+		detail:
+			"Nobody teaches local trades how to turn a service call into a Google post. There's no system.",
 	},
-];
-
-const steps = [
-	'Paste one real job note, review, FAQ, or customer story.',
-	'LocalProof turns it into usable local content.',
-	'Save, remix, or repurpose the pack later.',
 ];
 
 export function ProblemSection() {
 	return (
-		<section className="border-b border-white/10 bg-muted/20 px-6 py-24">
+		<section className="border-b border-white/10 px-6 py-24">
 			<div className="mx-auto max-w-7xl">
-				<div className="mx-auto max-w-3xl text-center">
-					<p className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-						See it in action
-					</p>
+				{/* — Section label — */}
+				<p className="text-center text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+					Sound familiar?
+				</p>
 
-					<h2 className="mt-4 text-4xl font-bold tracking-tight md:text-5xl">
-						One real job becomes content you can actually post.
-					</h2>
+				{/* — Headline — */}
+				<h2 className="mx-auto mt-4 max-w-3xl text-center text-4xl font-bold tracking-tight md:text-5xl">
+					Local businesses do great work.{' '}
+					<span className="text-muted-foreground">Nobody sees it.</span>
+				</h2>
 
-					<p className="mt-5 text-lg leading-8 text-muted-foreground">
-						No big content strategy. No blank page. Start with the work your
-						business already did.
-					</p>
+				<p className="mx-auto mt-5 max-w-2xl text-center text-lg leading-8 text-muted-foreground">
+					The best content is already inside your business — inside every job
+					completed, problem solved, and customer helped. It just never makes it
+					online.
+				</p>
+
+				{/* — Pain cards — */}
+				<div className="mt-16 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+					{pains.map(({ who, quote, detail }) => (
+						<div
+							key={who}
+							className="group rounded-2xl border border-white/10 bg-white/[0.025] p-6 transition-colors hover:bg-white/[0.04] hover:border-white/20"
+						>
+							<p className="mb-4 text-xs font-semibold uppercase tracking-widest text-[#5FB6FF]/70">
+								{who}
+							</p>
+
+							<blockquote className="mb-4 border-l-2 border-[#5B74FF]/40 pl-3 text-base font-semibold leading-snug text-foreground">
+								{quote}
+							</blockquote>
+
+							<p className="text-sm leading-6 text-muted-foreground">
+								{detail}
+							</p>
+						</div>
+					))}
 				</div>
 
-				<div className="mt-12 grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
-					<Card className="border-white/10 bg-background/80">
-						<CardContent className="p-6">
-							<div className="mb-4 flex items-center gap-2 text-sm font-semibold">
-								<Wrench className="size-4 text-[#5FB6FF]" />
-								The job note
-							</div>
+				{/* — Pivot — */}
+				<div className="mx-auto mt-16 max-w-3xl">
+					<div className="relative rounded-3xl border border-[#5B74FF]/25 bg-[#5B74FF]/[0.07] px-8 py-10 text-center">
+						{/* Subtle top glow line */}
+						<div className="absolute inset-x-0 top-0 h-px rounded-full bg-gradient-to-r from-transparent via-[#5B74FF]/50 to-transparent" />
 
-							<div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
-								<p className="text-sm leading-7 text-muted-foreground">
-									Coastline Garage Doors replaced a broken garage door spring in
-									Aptos, CA. The door was stuck halfway open. The homeowner was
-									worried about security. Same-day repair. Door moving safely
-									again before evening.
-								</p>
-							</div>
+						<p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8FB9FF]/70">
+							The fix
+						</p>
 
-							<div className="mt-6 space-y-3">
-								{steps.map(step => (
-									<div key={step} className="flex gap-3">
-										<div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-[#5B74FF]/15 text-[#8FB9FF]">
-											<CheckCircle2 className="size-4" />
-										</div>
-										<p className="text-sm leading-6 text-muted-foreground">
-											{step}
-										</p>
-									</div>
-								))}
-							</div>
+						<h3 className="mt-3 text-2xl font-bold tracking-tight md:text-3xl">
+							You don&apos;t need a marketing strategy.
+							<br />
+							You need a system that starts with the job.
+						</h3>
 
-							<Button asChild className="mt-8 w-full sm:w-auto">
+						<p className="mx-auto mt-4 max-w-xl text-base leading-7 text-muted-foreground">
+							Type what happened on a job today. LocalProof turns it into a
+							Google post, Facebook update, Instagram caption, video script, and
+							more — specific to your business, your location, and your voice.
+						</p>
+
+						<div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
+							<Button asChild size="lg" className="h-12 rounded-xl px-7">
 								<Link href="/signup">
-									Try it with your own job
+									Try it free — no card needed
 									<ArrowRight className="ml-2 size-4" />
 								</Link>
 							</Button>
-						</CardContent>
-					</Card>
-
-					<div className="grid gap-4 sm:grid-cols-2">
-						{outputs.map(output => {
-							const Icon = output.icon;
-
-							return (
-								<Card
-									key={output.title}
-									className="border-white/10 bg-background/80"
-								>
-									<CardContent className="p-5">
-										<div className="mb-3 flex items-center gap-2 text-sm font-semibold">
-											<Icon className="size-4 text-[#5FB6FF]" />
-											{output.title}
-										</div>
-
-										<p className="text-sm leading-6 text-muted-foreground">
-											{output.text}
-										</p>
-									</CardContent>
-								</Card>
-							);
-						})}
+							<Button
+								asChild
+								size="lg"
+								variant="outline"
+								className="h-12 rounded-xl border-white/15 px-7"
+							>
+								<Link href="/examples">See real examples</Link>
+							</Button>
+						</div>
 					</div>
-				</div>
-
-				<div className="mx-auto mt-10 max-w-3xl rounded-3xl border border-[#5B74FF]/25 bg-[#5B74FF]/10 p-6 text-center">
-					<p className="text-sm font-semibold text-foreground">
-						The point is simple:
-					</p>
-
-					<p className="mt-2 text-sm leading-6 text-muted-foreground">
-						Your best content is already inside completed jobs, customer
-						questions, reviews, and service notes. LocalProof helps you turn
-						that proof into content without starting from scratch.
-					</p>
 				</div>
 			</div>
 		</section>

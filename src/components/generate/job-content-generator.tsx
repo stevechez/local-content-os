@@ -1,15 +1,19 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useMemo, useState, useRef, useSyncExternalStore } from 'react';
 import {
 	ArrowRight,
 	CheckCircle2,
 	Clipboard,
 	ClipboardCheck,
+	Loader2,
+	MapPin,
+	Plus,
 	Save,
 	Sparkles,
 	Wand2,
+	X,
 } from 'lucide-react';
 import { improveContentPackScore } from '@/lib/improve-content-pack-score';
 import {
@@ -22,8 +26,6 @@ import {
 	type ContentRemixAction,
 } from '@/lib/remix-content-pack';
 import { toast } from 'sonner';
-
-import { generateContentPack } from '@/lib/generate-content-pack';
 import { saveContentPack } from '@/lib/saved-content-packs';
 import {
 	CONTEXT_VAULT_STORAGE_KEY,
@@ -41,21 +43,28 @@ import type {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
+// ─── Constants ────────────────────────────────────────────────────────────────
+
 const SAVED_CONTENT_PACKS_STORAGE_KEY = 'localproof-saved-content-packs';
+const BUSINESS_PROFILE_STORAGE_KEY = 'localproof-business-profile';
+
+const SAMPLE_NOTE =
+	'Replaced a broken garage door spring in Aptos, CA. The door was stuck halfway open — homeowner was worried about security before leaving for work. Same-day repair, door moving safely again before evening.';
+
+const SAMPLE_LOCATION = 'Aptos, CA';
+
+const PLACEHOLDER =
+	'Example: Replaced a water heater in Capitola today. Old unit was leaking and the homeowners had no hot water. Installed a new 50-gallon unit, cleaned up the area, tested everything. Done in 3 hours.';
+
+// ─── Storage subscriptions ────────────────────────────────────────────────────
 
 function subscribeToSavedPackLoader(callback: () => void) {
-	if (typeof window === 'undefined') {
-		return () => {};
-	}
-
+	if (typeof window === 'undefined') return () => {};
 	window.addEventListener('storage', callback);
 	window.addEventListener('localproof-saved-content-packs-updated', callback);
 	window.addEventListener('popstate', callback);
-
 	return () => {
 		window.removeEventListener('storage', callback);
 		window.removeEventListener(
@@ -67,12 +76,8 @@ function subscribeToSavedPackLoader(callback: () => void) {
 }
 
 function getSavedPackLoadSnapshot() {
-	if (typeof window === 'undefined') {
-		return null;
-	}
-
+	if (typeof window === 'undefined') return null;
 	const params = new URLSearchParams(window.location.search);
-
 	return JSON.stringify({
 		packId: params.get('packId'),
 		packs: window.localStorage.getItem(SAVED_CONTENT_PACKS_STORAGE_KEY),
@@ -86,35 +91,62 @@ function getSavedPackLoadServerSnapshot() {
 function parseSavedPackToLoad(
 	snapshot: string | null,
 ): SavedContentPack | null {
-	if (!snapshot) {
-		return null;
-	}
-
+	if (!snapshot) return null;
 	try {
-		const parsedSnapshot = JSON.parse(snapshot) as {
+		const parsed = JSON.parse(snapshot) as {
 			packId: string | null;
 			packs: string | null;
 		};
-
-		if (!parsedSnapshot.packId || !parsedSnapshot.packs) {
-			return null;
-		}
-
-		const parsedPacks = JSON.parse(parsedSnapshot.packs);
-
-		if (!Array.isArray(parsedPacks)) {
-			return null;
-		}
-
+		if (!parsed.packId || !parsed.packs) return null;
+		const packs = JSON.parse(parsed.packs);
+		if (!Array.isArray(packs)) return null;
 		return (
-			(parsedPacks as SavedContentPack[]).find(
-				pack => pack.id === parsedSnapshot.packId,
-			) ?? null
+			(packs as SavedContentPack[]).find(p => p.id === parsed.packId) ?? null
 		);
 	} catch {
 		return null;
 	}
 }
+
+function subscribeToBusinessProfile(callback: () => void) {
+	if (typeof window === 'undefined') return () => {};
+	window.addEventListener('storage', callback);
+	window.addEventListener('localproof-business-profile-updated', callback);
+	return () => {
+		window.removeEventListener('storage', callback);
+		window.removeEventListener('localproof-business-profile-updated', callback);
+	};
+}
+
+function getBusinessProfileSnapshot() {
+	if (typeof window === 'undefined') return null;
+	return window.localStorage.getItem(BUSINESS_PROFILE_STORAGE_KEY);
+}
+
+function getBusinessProfileServerSnapshot() {
+	return null;
+}
+
+function subscribeToContextVault(callback: () => void) {
+	if (typeof window === 'undefined') return () => {};
+	window.addEventListener('storage', callback);
+	window.addEventListener('localproof-context-vault-updated', callback);
+	return () => {
+		window.removeEventListener('storage', callback);
+		window.removeEventListener('localproof-context-vault-updated', callback);
+	};
+}
+
+function getContextVaultSnapshot() {
+	if (typeof window === 'undefined') return null;
+	return window.localStorage.getItem(CONTEXT_VAULT_STORAGE_KEY);
+}
+
+function getContextVaultServerSnapshot() {
+	return null;
+}
+
+// ─── Parsers ──────────────────────────────────────────────────────────────────
 
 const emptyProfile: BusinessProfile = {
 	businessName: '',
@@ -128,116 +160,155 @@ const emptyProfile: BusinessProfile = {
 	wordsToAvoid: '',
 };
 
-const initialInput: JobContentInput = {
-	jobTitle: '',
-	jobLocation: '',
-	customerProblem: '',
-	workCompleted: '',
-	finalResult: '',
-	extraDetails: '',
-};
-
-const sampleInput: JobContentInput = {
-	jobTitle: 'Broken garage door spring replacement',
-	jobLocation: 'Aptos, CA',
-	customerProblem:
-		'their garage door was stuck halfway open before work and the homeowner was worried about security',
-	workCompleted:
-		'replaced the broken spring, balanced the door, tested the opener, checked the safety sensors, and cleaned up the work area',
-	finalResult:
-		'the door was moving smoothly again the same day and the homeowner could use the garage safely',
-	extraDetails:
-		'This was a same-day repair for a local homeowner who needed the issue handled quickly.',
-};
-
-const BUSINESS_PROFILE_STORAGE_KEY = 'localproof-business-profile';
-
-function subscribeToBusinessProfile(callback: () => void) {
-	if (typeof window === 'undefined') {
-		return () => {};
-	}
-
-	window.addEventListener('storage', callback);
-	window.addEventListener('localproof-business-profile-updated', callback);
-
-	return () => {
-		window.removeEventListener('storage', callback);
-		window.removeEventListener('localproof-business-profile-updated', callback);
-	};
-}
-
-function getBusinessProfileSnapshot() {
-	if (typeof window === 'undefined') {
-		return null;
-	}
-
-	return window.localStorage.getItem(BUSINESS_PROFILE_STORAGE_KEY);
-}
-
-function getBusinessProfileServerSnapshot() {
-	return null;
-}
-
-function parseBusinessProfile(savedProfile: string | null): BusinessProfile {
-	if (!savedProfile) {
-		return emptyProfile;
-	}
-
+function parseBusinessProfile(raw: string | null): BusinessProfile {
+	if (!raw) return emptyProfile;
 	try {
-		const parsedProfile = JSON.parse(savedProfile) as Partial<BusinessProfile>;
-
 		return {
 			...emptyProfile,
-			...parsedProfile,
+			...(JSON.parse(raw) as Partial<BusinessProfile>),
 		};
 	} catch {
 		return emptyProfile;
 	}
 }
 
-function subscribeToContextVault(callback: () => void) {
-	if (typeof window === 'undefined') {
-		return () => {};
-	}
-
-	window.addEventListener('storage', callback);
-	window.addEventListener('localproof-context-vault-updated', callback);
-
-	return () => {
-		window.removeEventListener('storage', callback);
-		window.removeEventListener('localproof-context-vault-updated', callback);
-	};
-}
-
-function getContextVaultSnapshot() {
-	if (typeof window === 'undefined') {
-		return null;
-	}
-
-	return window.localStorage.getItem(CONTEXT_VAULT_STORAGE_KEY);
-}
-
-function getContextVaultServerSnapshot() {
-	return null;
-}
-
-function parseEnabledContextItems(snapshot: string | null): ContextItem[] {
-	if (!snapshot) {
-		return [];
-	}
-
+function parseEnabledContextItems(raw: string | null): ContextItem[] {
+	if (!raw) return [];
 	try {
-		const parsedItems = JSON.parse(snapshot);
-
-		if (!Array.isArray(parsedItems)) {
-			return [];
-		}
-
-		return (parsedItems as ContextItem[]).filter(item => item.enabled);
+		const items = JSON.parse(raw);
+		if (!Array.isArray(items)) return [];
+		return (items as ContextItem[]).filter(item => item.enabled);
 	} catch {
 		return [];
 	}
 }
+
+// ─── Note → JobContentInput ───────────────────────────────────────────────────
+
+function noteToInput(
+	note: string,
+	location: string,
+	extraDetail: string,
+): JobContentInput {
+	return {
+		jobTitle: '',
+		jobLocation: location.trim(),
+		customerProblem: '',
+		workCompleted: note.trim(),
+		finalResult: '',
+		extraDetails: extraDetail.trim(),
+	};
+}
+
+function savedPackToNote(pack: SavedContentPack): {
+	note: string;
+	location: string;
+} {
+	const parts = [
+		pack.input?.jobTitle,
+		pack.input?.workCompleted,
+		pack.input?.customerProblem,
+		pack.input?.finalResult,
+		pack.input?.extraDetails,
+	].filter(Boolean);
+	return {
+		note: parts.join(' '),
+		location: pack.input?.jobLocation ?? pack.jobLocation ?? '',
+	};
+}
+
+// ─── Streaming ────────────────────────────────────────────────────────────────
+
+type GenerateState =
+	| { status: 'idle' }
+	| { status: 'streaming'; partial: string }
+	| { status: 'done' }
+	| { status: 'error'; message: string };
+
+async function streamGenerate({
+	profile,
+	input,
+	contextItems,
+	onChunk,
+	onDone,
+	onError,
+}: {
+	profile: BusinessProfile;
+	input: JobContentInput;
+	contextItems: ContextItem[];
+	onChunk: (text: string) => void;
+	onDone: (fullText: string) => void;
+	onError: (message: string) => void;
+}) {
+	let accumulated = '';
+	try {
+		const response = await fetch('/api/generate-pack', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ profile, input, contextItems }),
+		});
+		if (!response.ok) {
+			const data = await response.json().catch(() => ({}));
+			onError(
+				(data as { error?: string }).error ??
+					'Generation failed. Please try again.',
+			);
+			return;
+		}
+		const reader = response.body?.getReader();
+		if (!reader) {
+			onError('Stream unavailable.');
+			return;
+		}
+		const decoder = new TextDecoder();
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			const chunk = decoder.decode(value, { stream: true });
+			for (const line of chunk.split('\n')) {
+				if (!line.startsWith('data: ')) continue;
+				const data = line.slice(6).trim();
+				if (data === '[DONE]') {
+					onDone(accumulated);
+					return;
+				}
+				try {
+					const parsed = JSON.parse(data) as { text?: string; error?: string };
+					if (parsed.error) {
+						onError(parsed.error);
+						return;
+					}
+					if (parsed.text) {
+						accumulated += parsed.text;
+						onChunk(accumulated);
+					}
+				} catch {
+					/* skip */
+				}
+			}
+		}
+		onDone(accumulated);
+	} catch (err) {
+		onError(
+			err instanceof Error
+				? err.message
+				: 'Generation failed. Please try again.',
+		);
+	}
+}
+
+function parsePackFromText(text: string): JobContentPack | null {
+	try {
+		const start = text.indexOf('{');
+		const end = text.lastIndexOf('}');
+		if (start === -1 || end === -1) return null;
+		return JSON.parse(text.slice(start, end + 1)) as JobContentPack;
+	} catch {
+		return null;
+	}
+}
+
+// ─── Main component ───────────────────────────────────────────────────────────
 
 export function JobContentGenerator() {
 	const savedProfileSnapshot = useSyncExternalStore(
@@ -245,13 +316,11 @@ export function JobContentGenerator() {
 		getBusinessProfileSnapshot,
 		getBusinessProfileServerSnapshot,
 	);
-
 	const contextVaultSnapshot = useSyncExternalStore(
 		subscribeToContextVault,
 		getContextVaultSnapshot,
 		getContextVaultServerSnapshot,
 	);
-
 	const savedPackLoadSnapshot = useSyncExternalStore(
 		subscribeToSavedPackLoader,
 		getSavedPackLoadSnapshot,
@@ -262,17 +331,28 @@ export function JobContentGenerator() {
 		() => parseBusinessProfile(savedProfileSnapshot),
 		[savedProfileSnapshot],
 	);
+	const enabledContextItems = useMemo(
+		() => parseEnabledContextItems(contextVaultSnapshot),
+		[contextVaultSnapshot],
+	);
+	const savedPackToLoadData = useMemo(
+		() => parseSavedPackToLoad(savedPackLoadSnapshot),
+		[savedPackLoadSnapshot],
+	);
 
-	const enabledContextItems = useMemo(() => {
-		return parseEnabledContextItems(contextVaultSnapshot);
-	}, [contextVaultSnapshot]);
+	// ── Single-textarea state ──
+	const [jobNote, setJobNote] = useState('');
+	const [location, setLocation] = useState('');
+	const [extraDetail, setExtraDetail] = useState('');
+	const [showLocation, setShowLocation] = useState(false);
+	const [showExtraDetail, setShowExtraDetail] = useState(false);
+	const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-	const savedPackToLoad = useMemo(() => {
-		return parseSavedPackToLoad(savedPackLoadSnapshot);
-	}, [savedPackLoadSnapshot]);
-
-	const [jobInput, setJobInput] = useState<JobContentInput>(initialInput);
+	// ── Output state ──
 	const [contentPack, setContentPack] = useState<JobContentPack | null>(null);
+	const [generateState, setGenerateState] = useState<GenerateState>({
+		status: 'idle',
+	});
 	const [generatedContextItems, setGeneratedContextItems] = useState<
 		ContextItem[]
 	>([]);
@@ -282,44 +362,24 @@ export function JobContentGenerator() {
 	const [loadedSourcePackId, setLoadedSourcePackId] = useState<string | null>(
 		null,
 	);
-	const [error, setError] = useState<string | null>(null);
 
-	const hasBusinessProfile = useMemo(() => {
-		return Boolean(
-			profile.businessName ||
-			profile.industry ||
-			profile.serviceArea ||
-			profile.mainServices,
-		);
-	}, [profile]);
+	const hasBusinessProfile = useMemo(
+		() =>
+			Boolean(
+				profile.businessName ||
+				profile.industry ||
+				profile.serviceArea ||
+				profile.mainServices,
+			),
+		[profile],
+	);
+	const isGenerating = generateState.status === 'streaming';
+	const hasNote = jobNote.trim().length > 10;
 
-	function updateField(field: keyof JobContentInput, value: string) {
-		setJobInput((current: JobContentInput) => ({
-			...current,
-			[field]: value,
-		}));
-	}
-
-	function handleLoadSavedPack(packToLoad: SavedContentPack) {
-		setError(null);
-		setJobInput(packToLoad.input);
-		setContentPack(
-			packToLoad.pack.score
-				? packToLoad.pack
-				: attachScore(packToLoad.pack, packToLoad.input),
-		);
-		setGeneratedContextItems(enabledContextItems);
-		setSavedPackId(null);
-		setRemixHistory([]);
-		setLoadedSourcePackId(packToLoad.id);
-
-		toast.success('Saved pack loaded', {
-			description:
-				'You can remix it, edit the job details, or save a new version.',
-		});
-	}
-
-	function attachScore(pack: JobContentPack, input: JobContentInput) {
+	function attachScore(
+		pack: JobContentPack,
+		input: JobContentInput,
+	): JobContentPack {
 		return {
 			...pack,
 			score: scoreContentPackWithSkills({
@@ -331,262 +391,311 @@ export function JobContentGenerator() {
 		};
 	}
 
-	function handleGenerate() {
-		try {
-			setError(null);
-
-			const generatedPack = generateContentPack(
-				profile,
-				jobInput,
-				enabledContextItems,
-			);
-
-			const scoredPack = attachScore(generatedPack, jobInput);
-
-			setContentPack(scoredPack);
-			setGeneratedContextItems(enabledContextItems);
-			setSavedPackId(null);
-			setRemixHistory([]);
-		} catch (caughtError) {
-			console.error('Failed to generate content pack:', caughtError);
-			setError('Something went wrong while generating the content pack.');
-		}
+	function buildInput() {
+		return noteToInput(jobNote, location, extraDetail);
 	}
 
-	function loadSample() {
-		try {
-			setError(null);
+	function handleLoadSavedPack(pack: SavedContentPack) {
+		const { note, location: loc } = savedPackToNote(pack);
+		setJobNote(note);
+		setLocation(loc);
+		if (loc) setShowLocation(true);
+		setExtraDetail('');
+		setShowExtraDetail(false);
+		setContentPack(
+			pack.pack.score ? pack.pack : attachScore(pack.pack, pack.input),
+		);
+		setGeneratedContextItems(enabledContextItems);
+		setSavedPackId(null);
+		setRemixHistory([]);
+		setLoadedSourcePackId(pack.id);
+		setGenerateState({ status: 'idle' });
+		toast.success('Pack loaded', {
+			description: 'Edit the note or generate a new version.',
+		});
+	}
 
-			const generatedPack = generateContentPack(
-				profile,
-				sampleInput,
-				enabledContextItems,
-			);
+	async function runGenerate(input: JobContentInput) {
+		setGenerateState({ status: 'streaming', partial: '' });
+		setContentPack(null);
+		setSavedPackId(null);
+		setRemixHistory([]);
+		await streamGenerate({
+			profile,
+			input,
+			contextItems: enabledContextItems,
+			onChunk: partial => setGenerateState({ status: 'streaming', partial }),
+			onDone: fullText => {
+				const parsed = parsePackFromText(fullText);
+				if (parsed) {
+					setContentPack(attachScore(parsed, input));
+					setGeneratedContextItems(enabledContextItems);
+					setGenerateState({ status: 'done' });
+				} else {
+					setGenerateState({
+						status: 'error',
+						message: 'Could not parse the generated content. Please try again.',
+					});
+				}
+			},
+			onError: message => setGenerateState({ status: 'error', message }),
+		});
+	}
 
-			const pack = attachScore(generatedPack, sampleInput);
+	function handleGenerate() {
+		runGenerate(buildInput());
+	}
 
-			setGeneratedContextItems(enabledContextItems);
-			setJobInput(sampleInput);
-			setContentPack(pack);
-			setSavedPackId(null);
-			setRemixHistory([]);
-		} catch (caughtError) {
-			console.error('Failed to load sample content pack:', caughtError);
-			setError('Something went wrong while loading the sample pack.');
-		}
+	function handleLoadSample() {
+		setJobNote(SAMPLE_NOTE);
+		setLocation(SAMPLE_LOCATION);
+		setShowLocation(true);
+		setExtraDetail('');
+		setShowExtraDetail(false);
+		runGenerate(noteToInput(SAMPLE_NOTE, SAMPLE_LOCATION, ''));
 	}
 
 	function handleImproveScore() {
-		if (!contentPack) {
-			return;
-		}
-
-		const improvedPack = improveContentPackScore({
+		if (!contentPack) return;
+		const improved = improveContentPackScore({
 			pack: contentPack,
 			profile,
-			input: jobInput,
+			input: buildInput(),
 			contextItems: generatedContextItems,
 		});
-
-		setContentPack(improvedPack);
+		setContentPack(improved);
 		setSavedPackId(null);
-		const improveAction: ContentRemixAction = 'stronger-cta';
-
-		setRemixHistory((current: ContentRemixAction[]) =>
-			[improveAction, ...current].slice(0, 5),
+		setRemixHistory(cur =>
+			['stronger-cta' as ContentRemixAction, ...cur].slice(0, 5),
 		);
-
 		toast.success('Score improved', {
-			description:
-				'LocalProof strengthened the proof, CTA, and local trust signals.',
+			description: 'Proof, CTA, and local trust signals strengthened.',
 		});
 	}
 
 	function handleRemix(action: ContentRemixAction) {
-		if (!contentPack) {
-			return;
-		}
-
-		const remixedPack = remixContentPack({
+		if (!contentPack) return;
+		const remixed = remixContentPack({
 			pack: contentPack,
 			profile,
-			input: jobInput,
+			input: buildInput(),
 			contextItems: generatedContextItems,
 			action,
 		});
-
-		setContentPack(remixedPack);
+		setContentPack(remixed);
 		setSavedPackId(null);
-		setRemixHistory((current: ContentRemixAction[]) =>
-			[action, ...current].slice(0, 5),
+		setRemixHistory(cur => [action, ...cur].slice(0, 5));
+		toast.success(
+			contentRemixActions.find(a => a.id === action)?.label ??
+				'Content remixed',
+			{ description: 'Your content pack was updated.' },
 		);
-
-		const actionLabel =
-			contentRemixActions.find(remixAction => remixAction.id === action)
-				?.label ?? 'Content remixed';
-
-		toast.success(actionLabel, {
-			description: 'Your content pack was updated.',
-		});
 	}
 
 	function handleSavePack() {
-		if (!contentPack) {
-			return;
-		}
-
-		const savedPack = saveContentPack({
+		if (!contentPack) return;
+		const saved = saveContentPack({
 			profile,
-			input: jobInput,
+			input: buildInput(),
 			pack: contentPack,
 		});
-
-		setSavedPackId(savedPack.id);
+		setSavedPackId(saved.id);
+		toast.success('Pack saved', { description: 'Find it in My Library.' });
 	}
 
 	async function copyText(key: string, text: string) {
 		try {
 			await navigator.clipboard.writeText(text);
 			setCopiedKey(key);
-
-			window.setTimeout(() => {
-				setCopiedKey(null);
-			}, 1600);
+			window.setTimeout(() => setCopiedKey(null), 1600);
 		} catch {
 			setCopiedKey(null);
 		}
 	}
 
+	const showStreamingOutput = generateState.status === 'streaming';
+	const showContentPack =
+		contentPack &&
+		(generateState.status === 'done' || generateState.status === 'idle');
+
 	return (
 		<div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.85fr_1.15fr]">
-			<div className="space-y-6 lg:sticky lg:top-24 lg:self-start">
-				{savedPackToLoad && loadedSourcePackId !== savedPackToLoad.id ? (
+			{/* ── Left panel ── */}
+			<div className="space-y-5 lg:sticky lg:top-24 lg:self-start">
+				{/* Saved pack loader banner */}
+				{savedPackToLoadData &&
+				loadedSourcePackId !== savedPackToLoadData.id ? (
 					<SavedPackLoaderCard
-						savedPack={savedPackToLoad}
-						onLoad={() => handleLoadSavedPack(savedPackToLoad)}
+						savedPack={savedPackToLoadData}
+						onLoad={() => handleLoadSavedPack(savedPackToLoadData)}
 					/>
 				) : null}
 
-				<BusinessMemoryCard
+				{/* Business chip */}
+				<BusinessChip
 					profile={profile}
 					hasBusinessProfile={hasBusinessProfile}
 				/>
 
-				<ContextMemoryCard enabledContextItems={enabledContextItems} />
-
-				<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
-					<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
-						<CardTitle>Job Details</CardTitle>
-						<p className="text-sm leading-6 text-muted-foreground">
-							Describe one real job. LocalProof turns it into a full content
-							pack.
+				{/* ── The main input card ── */}
+				<div className="rounded-2xl border border-white/10 bg-white/[0.03] overflow-hidden">
+					{/* Header */}
+					<div className="border-b border-white/10 bg-white/[0.02] px-5 py-4">
+						<p className="text-sm font-medium text-muted-foreground">
+							Describe the job in plain english
 						</p>
-					</CardHeader>
+					</div>
 
-					<CardContent className="space-y-5">
-						<div className="space-y-2">
-							<Label htmlFor="jobTitle">Job or service completed</Label>
-							<Input
-								id="jobTitle"
-								placeholder="Example: Broken garage door spring replacement"
-								value={jobInput.jobTitle}
-								onChange={event => updateField('jobTitle', event.target.value)}
-							/>
+					{/* Textarea */}
+					<div className="p-4">
+						<Textarea
+							ref={textareaRef}
+							placeholder={PLACEHOLDER}
+							value={jobNote}
+							onChange={e => setJobNote(e.target.value)}
+							disabled={isGenerating}
+							className="min-h-[160px] resize-none border-0 bg-transparent p-0 text-sm leading-7 shadow-none focus-visible:ring-0 placeholder:text-muted-foreground/50"
+						/>
+					</div>
+
+					{/* Expandable fields */}
+					{(showLocation || showExtraDetail) && (
+						<div className="border-t border-white/10 divide-y divide-white/10">
+							{showLocation && (
+								<div className="flex items-center gap-3 px-4 py-3">
+									<MapPin className="size-3.5 shrink-0 text-muted-foreground" />
+									<input
+										type="text"
+										placeholder="City, State (e.g. Aptos, CA)"
+										value={location}
+										onChange={e => setLocation(e.target.value)}
+										disabled={isGenerating}
+										className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/50"
+									/>
+									<button
+										onClick={() => {
+											setShowLocation(false);
+											setLocation('');
+										}}
+										className="text-muted-foreground hover:text-foreground"
+									>
+										<X className="size-3.5" />
+									</button>
+								</div>
+							)}
+							{showExtraDetail && (
+								<div className="px-4 py-3">
+									<div className="flex items-center justify-between mb-2">
+										<span className="text-xs font-medium text-muted-foreground">
+											Extra detail
+										</span>
+										<button
+											onClick={() => {
+												setShowExtraDetail(false);
+												setExtraDetail('');
+											}}
+											className="text-muted-foreground hover:text-foreground"
+										>
+											<X className="size-3.5" />
+										</button>
+									</div>
+									<textarea
+										placeholder="Anything else worth mentioning — before/after photos, unusual challenge, customer quote..."
+										value={extraDetail}
+										onChange={e => setExtraDetail(e.target.value)}
+										disabled={isGenerating}
+										rows={3}
+										className="w-full resize-none bg-transparent text-sm leading-6 outline-none placeholder:text-muted-foreground/50"
+									/>
+								</div>
+							)}
 						</div>
+					)}
 
-						<div className="space-y-2">
-							<Label htmlFor="jobLocation">Job location</Label>
-							<Input
-								id="jobLocation"
-								placeholder="Example: Aptos, CA"
-								value={jobInput.jobLocation}
-								onChange={event =>
-									updateField('jobLocation', event.target.value)
-								}
-							/>
-						</div>
+					{/* Add detail chips */}
+					<div className="border-t border-white/10 px-4 py-3 flex flex-wrap gap-2">
+						{!showLocation && (
+							<button
+								onClick={() => {
+									setShowLocation(true);
+								}}
+								disabled={isGenerating}
+								className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-40"
+							>
+								<Plus className="size-3" />
+								Location
+							</button>
+						)}
+						{!showExtraDetail && (
+							<button
+								onClick={() => setShowExtraDetail(true)}
+								disabled={isGenerating}
+								className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-40"
+							>
+								<Plus className="size-3" />
+								Extra detail
+							</button>
+						)}
+						<button
+							onClick={handleLoadSample}
+							disabled={isGenerating}
+							className="ml-auto flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-40"
+						>
+							<Sparkles className="size-3" />
+							Try a sample
+						</button>
+					</div>
 
-						<div className="space-y-2">
-							<Label htmlFor="customerProblem">
-								What problem did the customer have?
-							</Label>
-							<Textarea
-								id="customerProblem"
-								className="min-h-24"
-								placeholder="Example: Their garage door was stuck halfway open before work..."
-								value={jobInput.customerProblem}
-								onChange={event =>
-									updateField('customerProblem', event.target.value)
-								}
-							/>
-						</div>
-
-						<div className="space-y-2">
-							<Label htmlFor="workCompleted">What work was completed?</Label>
-							<Textarea
-								id="workCompleted"
-								className="min-h-24"
-								placeholder="Example: Replaced the spring, balanced the door, tested the opener..."
-								value={jobInput.workCompleted}
-								onChange={event =>
-									updateField('workCompleted', event.target.value)
-								}
-							/>
-						</div>
-
-						<div className="space-y-2">
-							<Label htmlFor="finalResult">What was the result?</Label>
-							<Textarea
-								id="finalResult"
-								className="min-h-24"
-								placeholder="Example: The door moved smoothly again and the homeowner could use the garage safely..."
-								value={jobInput.finalResult}
-								onChange={event =>
-									updateField('finalResult', event.target.value)
-								}
-							/>
-						</div>
-
-						<div className="space-y-2">
-							<Label htmlFor="extraDetails">Extra details</Label>
-							<Textarea
-								id="extraDetails"
-								className="min-h-20"
-								placeholder="Example: Same-day repair, before/after photos available, customer mentioned the opener sounded quieter..."
-								value={jobInput.extraDetails}
-								onChange={event =>
-									updateField('extraDetails', event.target.value)
-								}
-							/>
-						</div>
-
-						<div className="space-y-3 border-t border-white/10 pt-5">
-							<div className="flex flex-col gap-3 sm:flex-row">
-								<Button type="button" size="lg" onClick={handleGenerate}>
+					{/* Generate button */}
+					<div className="border-t border-white/10 p-4">
+						<Button
+							size="lg"
+							className="w-full"
+							onClick={handleGenerate}
+							disabled={isGenerating || !hasNote}
+						>
+							{isGenerating ? (
+								<>
+									<Loader2 className="mr-2 size-4 animate-spin" />
+									Generating...
+								</>
+							) : (
+								<>
 									<Sparkles className="mr-2 size-4" />
 									Generate Content Pack
-								</Button>
+								</>
+							)}
+						</Button>
 
-								<Button
-									type="button"
-									size="lg"
-									variant="outline"
-									onClick={loadSample}
-								>
-									Load Sample
-								</Button>
-							</div>
+						{!hasNote && !isGenerating && (
+							<p className="mt-2 text-center text-xs text-muted-foreground">
+								Describe a real job above to get started
+							</p>
+						)}
 
-							{error ? (
-								<p className="text-sm font-medium text-destructive">{error}</p>
-							) : null}
-						</div>
-					</CardContent>
-				</Card>
+						{generateState.status === 'error' && (
+							<p className="mt-3 text-center text-sm font-medium text-destructive">
+								{generateState.message}
+							</p>
+						)}
+					</div>
+				</div>
+
+				{/* Active context preview */}
+				{enabledContextItems.length > 0 && (
+					<ActiveContextChips contextItems={enabledContextItems} />
+				)}
 			</div>
 
+			{/* ── Right panel ── */}
 			<div>
-				{contentPack ? (
+				{showStreamingOutput ? (
+					<StreamingOutputPanel
+						partial={
+							generateState.status === 'streaming' ? generateState.partial : ''
+						}
+					/>
+				) : showContentPack ? (
 					<GeneratedContentPack
 						pack={contentPack}
 						copiedKey={copiedKey}
@@ -599,12 +708,94 @@ export function JobContentGenerator() {
 						onImproveScore={handleImproveScore}
 					/>
 				) : (
-					<EmptyOutputState onLoadSample={loadSample} />
+					<EmptyOutputState onLoadSample={handleLoadSample} />
 				)}
 			</div>
 		</div>
 	);
 }
+
+// ─── Business chip ────────────────────────────────────────────────────────────
+
+function BusinessChip({
+	profile,
+	hasBusinessProfile,
+}: {
+	profile: BusinessProfile;
+	hasBusinessProfile: boolean;
+}) {
+	if (!hasBusinessProfile) {
+		return (
+			<div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+				<p className="text-sm text-muted-foreground">No business profile yet</p>
+				<Button variant="outline" size="sm" asChild>
+					<Link href="/onboarding">
+						Set up <ArrowRight className="ml-1.5 size-3.5" />
+					</Link>
+				</Button>
+			</div>
+		);
+	}
+	return (
+		<div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+			<div className="flex items-center gap-2">
+				<CheckCircle2 className="size-4 text-[#5FB6FF]" />
+				<span className="text-sm font-medium">
+					{profile.businessName || profile.industry}
+				</span>
+				{profile.serviceArea && (
+					<span className="text-sm text-muted-foreground">
+						· {profile.serviceArea}
+					</span>
+				)}
+			</div>
+			<Link
+				href="/onboarding"
+				className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+			>
+				Edit
+			</Link>
+		</div>
+	);
+}
+
+// ─── Active context chips ─────────────────────────────────────────────────────
+
+function ActiveContextChips({ contextItems }: { contextItems: ContextItem[] }) {
+	return (
+		<div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+			<div className="mb-2 flex items-center justify-between">
+				<span className="text-xs font-medium text-muted-foreground">
+					{contextItems.length} active rule
+					{contextItems.length === 1 ? '' : 's'}
+				</span>
+				<Link
+					href="/context"
+					className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+				>
+					Manage
+				</Link>
+			</div>
+			<div className="flex flex-wrap gap-1.5">
+				{contextItems.slice(0, 5).map(item => (
+					<span
+						key={item.id}
+						className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs text-muted-foreground"
+					>
+						{contextTypeLabels[item.type]}: {item.title}
+					</span>
+				))}
+				{contextItems.length > 5 && (
+					<span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs text-muted-foreground">
+						+{contextItems.length - 5} more
+					</span>
+				)}
+			</div>
+		</div>
+	);
+}
+
+// ─── Saved pack loader card ───────────────────────────────────────────────────
 
 function SavedPackLoaderCard({
 	savedPack,
@@ -614,482 +805,143 @@ function SavedPackLoaderCard({
 	onLoad: () => void;
 }) {
 	return (
-		<Card className="overflow-hidden border-[#5B74FF]/30 bg-[linear-gradient(180deg,rgba(95,182,255,0.08)_0%,rgba(10,16,34,0.98)_42%,rgba(10,16,34,1)_100%)] shadow-[0_0_35px_rgba(91,116,255,0.16)]">
-			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
-				<div className="flex items-start justify-between gap-4">
-					<div>
-						<CardTitle className="text-xl">Saved Pack Found</CardTitle>
-
-						<p className="mt-2 text-sm leading-6 text-muted-foreground">
-							Load this saved pack into the generator so you can remix it.
-						</p>
-					</div>
-
-					<Badge variant="secondary">Remix</Badge>
-				</div>
-			</CardHeader>
-
-			<CardContent className="space-y-4 p-5">
-				<div>
-					<p className="text-sm font-semibold">{savedPack.title}</p>
-					<p className="mt-2 line-clamp-3 text-sm leading-6 text-muted-foreground">
-						{savedPack.pack.summary}
-					</p>
-				</div>
-
-				<div className="flex flex-wrap gap-2">
-					<Badge variant="outline">{savedPack.jobLocation}</Badge>
-					<Badge variant="secondary">{savedPack.industry}</Badge>
-				</div>
-
-				<Button className="w-full" onClick={onLoad}>
-					<Wand2 className="mr-2 size-4" />
-					Load Pack for Remix
-				</Button>
-			</CardContent>
-		</Card>
-	);
-}
-
-function BusinessMemoryCard({
-	profile,
-	hasBusinessProfile,
-}: {
-	profile: BusinessProfile;
-	hasBusinessProfile: boolean;
-}) {
-	return (
-		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
-			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
-				<div className="flex items-start justify-between gap-4">
-					<div>
-						<CardTitle className="text-xl">Business Memory</CardTitle>
-
-						<p className="mt-2 text-sm leading-6 text-muted-foreground">
-							LocalProof uses your onboarding profile to make content more
-							specific.
-						</p>
-					</div>
-
-					<Badge
-						variant={hasBusinessProfile ? 'default' : 'secondary'}
-						className="mt-0.5 shrink-0"
-					>
-						{hasBusinessProfile ? 'Loaded' : 'Missing'}
-					</Badge>
-				</div>
-			</CardHeader>
-
-			<CardContent className="space-y-4 p-5">
-				{hasBusinessProfile ? (
-					<>
-						<MemoryItem label="Business" value={profile.businessName} />
-						<MemoryItem label="Industry" value={profile.industry} />
-						<MemoryItem label="Service area" value={profile.serviceArea} />
-						<MemoryItem label="Tone" value={profile.brandTone} />
-						<MemoryItem label="CTA" value={profile.preferredCta} />
-
-						<Button variant="outline" className="w-full" asChild>
-							<Link href="/onboarding">Edit Business Profile</Link>
-						</Button>
-					</>
-				) : (
-					<div className="space-y-4">
-						<p className="text-sm leading-7 text-muted-foreground">
-							No business profile found yet. You can still test the generator,
-							but the output gets stronger after onboarding.
-						</p>
-
-						<Button className="w-full" asChild>
-							<Link href="/onboarding">
-								Create Business Profile
-								<ArrowRight className="ml-2 size-4" />
-							</Link>
-						</Button>
-					</div>
-				)}
-			</CardContent>
-		</Card>
-	);
-}
-
-function MemoryItem({ label, value }: { label: string; value: string }) {
-	return (
-		<div>
-			<p className="mb-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-				{label}
+		<div className="rounded-2xl border border-[#5B74FF]/30 bg-[#5B74FF]/[0.06] p-4">
+			<div className="mb-3 flex items-center justify-between gap-3">
+				<Badge variant="secondary">Saved pack found</Badge>
+				<Badge variant="outline">{savedPack.jobLocation || 'Local area'}</Badge>
+			</div>
+			<p className="mb-1 text-sm font-semibold">
+				{savedPack.title || savedPack.input?.jobTitle || 'Untitled Pack'}
 			</p>
-			<p className="text-sm leading-6">{value || 'Not set'}</p>
+			<p className="mb-4 line-clamp-2 text-sm text-muted-foreground">
+				{savedPack.pack.summary}
+			</p>
+			<Button className="w-full" onClick={onLoad}>
+				<Wand2 className="mr-2 size-4" />
+				Load for remix
+			</Button>
 		</div>
 	);
 }
 
+// ─── Streaming output panel ───────────────────────────────────────────────────
+
+function StreamingOutputPanel({ partial }: { partial: string }) {
+	const summaryMatch = partial.match(/"summary"\s*:\s*"([^"]*)/);
+	const summary = summaryMatch ? summaryMatch[1] : '';
+	const assetTitleMatches = [...partial.matchAll(/"title"\s*:\s*"([^"]+)"/g)];
+	const completedAssets = assetTitleMatches
+		.map(m => m[1])
+		.filter(t => !['summary', 'weeklyPlan'].includes(t));
+	const allAssets = [
+		'Google Business Post',
+		'Facebook Post',
+		'Instagram Caption',
+		'LinkedIn Post',
+		'Short Reel Script',
+		'FAQ Answer',
+		'Email Newsletter Blurb',
+	];
+	const hasHeadlines = partial.includes('"headlines"');
+	const hasHashtags = partial.includes('"hashtags"');
+	const hasWeeklyPlan = partial.includes('"weeklyPlan"');
+
+	return (
+		<div className="space-y-4">
+			<div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+				<div className="flex items-center gap-3 mb-4">
+					<Loader2 className="size-4 animate-spin text-muted-foreground shrink-0" />
+					<p className="text-sm font-medium">Writing your content pack...</p>
+				</div>
+				{summary ? (
+					<p className="text-sm leading-7 text-muted-foreground">
+						{summary}
+						<span className="animate-pulse">▋</span>
+					</p>
+				) : (
+					<div className="space-y-2">
+						<div className="h-3 w-3/4 animate-pulse rounded bg-white/[0.06]" />
+						<div className="h-3 w-1/2 animate-pulse rounded bg-white/[0.06]" />
+					</div>
+				)}
+			</div>
+
+			<div className="grid gap-2">
+				{allAssets.map((assetTitle, i) => {
+					const isDone = completedAssets.includes(assetTitle);
+					const isActive = !isDone && completedAssets.length === i;
+					return (
+						<div
+							key={assetTitle}
+							className={`flex items-center gap-3 rounded-xl border px-4 py-3 transition-all ${isDone ? 'border-[#5B74FF]/25 bg-[#5B74FF]/[0.06]' : isActive ? 'border-white/15 bg-white/[0.04]' : 'border-white/8 bg-white/[0.02] opacity-40'}`}
+						>
+							{isDone ? (
+								<CheckCircle2 className="size-4 shrink-0 text-[#5B74FF]" />
+							) : isActive ? (
+								<Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+							) : (
+								<div className="size-4 shrink-0 rounded-full border border-white/20" />
+							)}
+							<span
+								className={`text-sm ${isDone ? 'font-medium' : 'text-muted-foreground'}`}
+							>
+								{assetTitle}
+							</span>
+						</div>
+					);
+				})}
+				{[
+					{ label: 'Headline options', done: hasHeadlines },
+					{ label: 'Hashtags', done: hasHashtags },
+					{ label: '5-day posting plan', done: hasWeeklyPlan },
+				].map(({ label, done }) => (
+					<div
+						key={label}
+						className={`flex items-center gap-3 rounded-xl border px-4 py-3 transition-all ${done ? 'border-[#5B74FF]/25 bg-[#5B74FF]/[0.06]' : 'border-white/8 bg-white/[0.02] opacity-40'}`}
+					>
+						{done ? (
+							<CheckCircle2 className="size-4 shrink-0 text-[#5B74FF]" />
+						) : (
+							<div className="size-4 shrink-0 rounded-full border border-white/20" />
+						)}
+						<span
+							className={`text-sm ${done ? 'font-medium' : 'text-muted-foreground'}`}
+						>
+							{label}
+						</span>
+					</div>
+				))}
+			</div>
+		</div>
+	);
+}
+
+// ─── Empty output state ───────────────────────────────────────────────────────
+
 function EmptyOutputState({ onLoadSample }: { onLoadSample: () => void }) {
 	return (
-		<Card className="min-h-[620px] border-dashed border-white/10 bg-white/[0.03] shadow-sm backdrop-blur">
-			<CardContent className="flex min-h-[620px] flex-col items-center justify-center p-8 text-center">
-				<div className="mb-5 flex size-14 items-center justify-center rounded-2xl bg-muted">
-					<Sparkles className="size-6" />
-				</div>
-
-				<h2 className="text-3xl font-bold tracking-tight">
-					Your content pack will appear here.
-				</h2>
-
-				<p className="mt-4 max-w-xl text-sm leading-7 text-muted-foreground">
-					Add one real job, then generate a complete content pack for Google,
-					Facebook, Instagram, LinkedIn, short video, FAQ, email, headlines,
-					hashtags, and a weekly plan.
-				</p>
-
-				<Button className="mt-6" variant="outline" onClick={onLoadSample}>
-					Load Sample Job
-				</Button>
-			</CardContent>
-		</Card>
+		<div className="flex min-h-[500px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] p-8 text-center">
+			<div className="mb-5 flex size-12 items-center justify-center rounded-2xl bg-white/[0.05]">
+				<Sparkles className="size-5 text-muted-foreground" />
+			</div>
+			<h2 className="text-xl font-bold tracking-tight">
+				Your content pack appears here
+			</h2>
+			<p className="mt-3 max-w-sm text-sm leading-6 text-muted-foreground">
+				Describe one real job on the left — LocalProof writes Google, Facebook,
+				Instagram, video, and more.
+			</p>
+			<button
+				onClick={onLoadSample}
+				className="mt-6 text-sm text-[#8FB9FF] hover:text-[#5FB6FF] transition-colors underline-offset-4 hover:underline"
+			>
+				Or try a sample job →
+			</button>
+		</div>
 	);
 }
 
-function ContextMemoryCard({
-	enabledContextItems,
-}: {
-	enabledContextItems: ContextItem[];
-}) {
-	const visibleItems = enabledContextItems.slice(0, 4);
-	const hiddenCount = Math.max(
-		enabledContextItems.length - visibleItems.length,
-		0,
-	);
-
-	return (
-		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
-			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
-				<div className="flex items-start justify-between gap-4">
-					<div>
-						<CardTitle className="text-xl">Active Context</CardTitle>
-
-						<p className="mt-2 text-sm leading-6 text-muted-foreground">
-							Enabled Context Vault items are ready to guide this content pack.
-						</p>
-					</div>
-
-					<Badge
-						variant={enabledContextItems.length > 0 ? 'default' : 'secondary'}
-						className="mt-0.5 shrink-0"
-					>
-						{enabledContextItems.length}
-					</Badge>
-				</div>
-			</CardHeader>
-
-			<CardContent className="space-y-4 p-5">
-				{enabledContextItems.length === 0 ? (
-					<div className="space-y-4">
-						<p className="text-sm leading-7 text-muted-foreground">
-							No active context yet. Add brand rules, offers, FAQs, reviews, or
-							platform instructions in the Context Vault.
-						</p>
-
-						<Button variant="outline" className="w-full" asChild>
-							<Link href="/context">
-								Add Context
-								<ArrowRight className="ml-2 size-4" />
-							</Link>
-						</Button>
-					</div>
-				) : (
-					<>
-						<div className="space-y-3">
-							{visibleItems.map(item => (
-								<div
-									key={item.id}
-									className="rounded-2xl border border-white/10 bg-white/[0.03] p-4"
-								>
-									<div className="mb-2 flex flex-wrap items-center gap-2">
-										<Badge variant="secondary">
-											{contextTypeLabels[item.type]}
-										</Badge>
-										<Badge variant="outline">On</Badge>
-									</div>
-
-									<p className="text-sm font-semibold">{item.title}</p>
-									<p className="mt-2 line-clamp-2 text-xs leading-6 text-muted-foreground">
-										{item.body}
-									</p>
-								</div>
-							))}
-						</div>
-
-						{hiddenCount > 0 ? (
-							<p className="text-xs text-muted-foreground">
-								+ {hiddenCount} more active context item
-								{hiddenCount === 1 ? '' : 's'}
-							</p>
-						) : null}
-
-						<Button variant="outline" className="w-full" asChild>
-							<Link href="/context">Manage Context Vault</Link>
-						</Button>
-					</>
-				)}
-			</CardContent>
-		</Card>
-	);
-}
-
-function ActiveContextCard({
-	enabledContextItems,
-}: {
-	enabledContextItems: ContextItem[];
-}) {
-	if (enabledContextItems.length === 0) {
-		return (
-			<Card className="overflow-hidden border-white/10 bg-white/[0.03] shadow-sm backdrop-blur">
-				<CardContent className="p-5">
-					<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-						<div>
-							<p className="font-semibold">No Context Vault items active</p>
-							<p className="mt-1 text-sm leading-6 text-muted-foreground">
-								This pack was generated from the business profile and job
-								details only.
-							</p>
-						</div>
-
-						<Button variant="outline" asChild>
-							<Link href="/context">Add Context</Link>
-						</Button>
-					</div>
-				</CardContent>
-			</Card>
-		);
-	}
-
-	return (
-		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
-			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
-				<div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-					<div>
-						<CardTitle>Context Used</CardTitle>
-						<p className="mt-2 text-sm leading-6 text-muted-foreground">
-							These enabled Context Vault items were active while generating
-							this pack.
-						</p>
-					</div>
-
-					<Badge variant="secondary">{enabledContextItems.length} active</Badge>
-				</div>
-			</CardHeader>
-
-			<CardContent className="space-y-3 p-5">
-				{enabledContextItems.map(item => (
-					<div
-						key={item.id}
-						className="rounded-2xl border border-white/10 bg-white/[0.03] p-4"
-					>
-						<div className="mb-2 flex flex-wrap gap-2">
-							<Badge variant="secondary">{contextTypeLabels[item.type]}</Badge>
-							<Badge variant="outline">Enabled</Badge>
-						</div>
-
-						<p className="font-semibold">{item.title}</p>
-						<p className="mt-2 whitespace-pre-line text-sm leading-7 text-muted-foreground">
-							{item.body}
-						</p>
-					</div>
-				))}
-			</CardContent>
-		</Card>
-	);
-}
-
-function RemixControls({
-	remixHistory,
-	onRemix,
-}: {
-	remixHistory: ContentRemixAction[];
-	onRemix: (action: ContentRemixAction) => void;
-}) {
-	return (
-		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
-			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
-				<div className="flex flex-col justify-between gap-3 md:flex-row md:items-start">
-					<div>
-						<CardTitle>Remix This Pack</CardTitle>
-						<p className="mt-2 text-sm leading-6 text-muted-foreground">
-							Refine the generated content without starting over.
-						</p>
-					</div>
-
-					{remixHistory.length > 0 ? (
-						<Badge variant="secondary">
-							{remixHistory.length} remix
-							{remixHistory.length === 1 ? '' : 'es'}
-						</Badge>
-					) : null}
-				</div>
-			</CardHeader>
-
-			<CardContent className="space-y-5 p-5">
-				<div className="grid gap-3 md:grid-cols-2">
-					{contentRemixActions.map(action => (
-						<Button
-							key={action.id}
-							type="button"
-							variant="outline"
-							className="h-auto justify-start whitespace-normal rounded-2xl p-4 text-left"
-							onClick={() => onRemix(action.id)}
-						>
-							<div>
-								<p className="font-semibold">{action.label}</p>
-								<p className="mt-1 text-xs leading-5 text-muted-foreground">
-									{action.description}
-								</p>
-							</div>
-						</Button>
-					))}
-				</div>
-
-				{remixHistory.length > 0 ? (
-					<div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-						<p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-							Recent remix actions
-						</p>
-
-						<div className="flex flex-wrap gap-2">
-							{remixHistory.map((action, index) => {
-								const actionLabel =
-									contentRemixActions.find(
-										remixAction => remixAction.id === action,
-									)?.label ?? action;
-
-								return (
-									<Badge key={`${action}-${index}`} variant="secondary">
-										{actionLabel}
-									</Badge>
-								);
-							})}
-						</div>
-					</div>
-				) : null}
-			</CardContent>
-		</Card>
-	);
-}
-
-function SkillBadgesCard({
-	enabledContextItems,
-}: {
-	enabledContextItems: ContextItem[];
-}) {
-	const activeSkills = getActiveContentSkills(enabledContextItems);
-
-	if (activeSkills.length === 0) {
-		return null;
-	}
-
-	return (
-		<Card className="overflow-hidden border-[#5B74FF]/20 bg-white/[0.04] shadow-sm backdrop-blur">
-			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
-				<div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-					<div>
-						<CardTitle>Skills Used</CardTitle>
-
-						<p className="mt-2 text-sm leading-6 text-muted-foreground">
-							This content pack was generated with active prebuilt content
-							skills from your Context Vault.
-						</p>
-					</div>
-
-					<Badge variant="secondary">
-						{activeSkills.length} skill
-						{activeSkills.length === 1 ? '' : 's'}
-					</Badge>
-				</div>
-			</CardHeader>
-
-			<CardContent className="flex flex-wrap gap-2 p-5">
-				{activeSkills.map(skill => (
-					<Badge key={skill.id} variant="outline">
-						✓ {skill.title}
-					</Badge>
-				))}
-			</CardContent>
-		</Card>
-	);
-}
-
-function GeneratedPackActionBar({
-	pack,
-	copiedKey,
-	savedPackId,
-	onCopy,
-	onSave,
-}: {
-	pack: JobContentPack;
-	copiedKey: string | null;
-	savedPackId: string | null;
-	onCopy: (key: string, text: string) => Promise<void>;
-	onSave: () => void;
-}) {
-	return (
-		<Card className="overflow-hidden border-[#5B74FF]/30 bg-white/[0.04] shadow-sm backdrop-blur">
-			<CardContent className="space-y-4 p-5">
-				<div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-					<div>
-						<p className="font-semibold">Content pack ready</p>
-						<p className="mt-1 text-sm leading-6 text-muted-foreground">
-							Save this pack so you can reuse, schedule, or repurpose it later.
-						</p>
-					</div>
-
-					<div className="flex flex-col gap-2 sm:flex-row">
-						<Button size="sm" onClick={onSave} disabled={Boolean(savedPackId)}>
-							{savedPackId ? (
-								<>
-									<CheckCircle2 className="mr-2 size-4" />
-									Saved
-								</>
-							) : (
-								<>
-									<Save className="mr-2 size-4" />
-									Save Pack
-								</>
-							)}
-						</Button>
-
-						<CopyButton
-							copied={copiedKey === 'summary'}
-							onClick={() => onCopy('summary', pack.summary)}
-						/>
-					</div>
-				</div>
-
-				{savedPackId ? (
-					<div className="rounded-2xl border border-[#5B74FF]/25 bg-[#5B74FF]/10 p-4">
-						<p className="font-semibold">What happens next?</p>
-
-						<p className="mt-2 text-sm leading-6 text-muted-foreground">
-							This pack is now saved. Go to Saved Packs to schedule it, copy
-							assets, remix it, or repurpose it into new content angles.
-						</p>
-
-						<div className="mt-4 flex flex-wrap gap-2">
-							<Button variant="outline" size="sm" asChild>
-								<Link href="/posts">View Saved Packs</Link>
-							</Button>
-
-							<Button variant="outline" size="sm" asChild>
-								<Link href={`/repurpose?packId=${savedPackId}`}>
-									Repurpose This Pack
-								</Link>
-							</Button>
-						</div>
-					</div>
-				) : null}
-			</CardContent>
-		</Card>
-	);
-}
+// ─── Generated content pack ───────────────────────────────────────────────────
 
 function GeneratedContentPack({
 	pack,
@@ -1113,15 +965,65 @@ function GeneratedContentPack({
 	onImproveScore: () => void;
 }) {
 	return (
-		<div className="space-y-6">
-			<GeneratedPackActionBar
-				pack={pack}
-				copiedKey={copiedKey}
-				savedPackId={savedPackId}
-				onCopy={onCopy}
-				onSave={onSave}
-			/>
+		<div className="space-y-5">
+			{/* Action bar */}
+			<div className="flex items-center justify-between gap-4 rounded-2xl border border-[#5B74FF]/25 bg-[#5B74FF]/[0.06] px-5 py-4">
+				<div>
+					<p className="text-sm font-semibold">Content pack ready</p>
+					<p className="text-xs text-muted-foreground mt-0.5">
+						Save it to your library to reuse, schedule, or repurpose.
+					</p>
+				</div>
+				<div className="flex gap-2 shrink-0">
+					<Button size="sm" onClick={onSave} disabled={Boolean(savedPackId)}>
+						{savedPackId ? (
+							<>
+								<CheckCircle2 className="mr-1.5 size-3.5" />
+								Saved
+							</>
+						) : (
+							<>
+								<Save className="mr-1.5 size-3.5" />
+								Save
+							</>
+						)}
+					</Button>
+					<Button
+						size="sm"
+						variant="outline"
+						onClick={() => onCopy('summary', pack.summary)}
+					>
+						{copiedKey === 'summary' ? (
+							<>
+								<ClipboardCheck className="mr-1.5 size-3.5" />
+								Copied
+							</>
+						) : (
+							<>
+								<Clipboard className="mr-1.5 size-3.5" />
+								Copy
+							</>
+						)}
+					</Button>
+				</div>
+			</div>
 
+			{/* Saved pack next steps */}
+			{savedPackId && (
+				<div className="flex flex-wrap gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+					<span className="text-xs text-muted-foreground self-center mr-1">
+						What&apos;s next:
+					</span>
+					<Button variant="outline" size="sm" asChild>
+						<Link href="/posts">View Library</Link>
+					</Button>
+					<Button variant="outline" size="sm" asChild>
+						<Link href={`/repurpose?packId=${savedPackId}`}>Repurpose</Link>
+					</Button>
+				</div>
+			)}
+
+			{/* Score */}
 			{pack.score ? (
 				<LocalProofScoreCard
 					score={pack.score}
@@ -1131,57 +1033,19 @@ function GeneratedContentPack({
 				<ScoreUnavailableCard onImproveScore={onImproveScore} />
 			)}
 
+			{/* Skills used */}
 			<SkillBadgesCard enabledContextItems={enabledContextItems} />
 
-			<ActiveContextCard enabledContextItems={enabledContextItems} />
-			<RemixControls remixHistory={remixHistory} onRemix={onRemix} />
-			<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
-				<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
-					<div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
-						<div>
-							<Badge variant="secondary" className="mb-3">
-								Generated Content Pack
-							</Badge>
+			{/* Summary */}
+			<div className="rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4">
+				<p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+					Pack summary
+				</p>
+				<p className="text-sm leading-7">{pack.summary}</p>
+			</div>
 
-							<CardTitle className="text-3xl">
-								Real work turned into local proof.
-							</CardTitle>
-
-							<p className="mt-3 text-sm leading-7 text-muted-foreground">
-								{pack.summary}
-							</p>
-						</div>
-
-						<div className="flex flex-col gap-2 sm:flex-row">
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={onSave}
-								disabled={Boolean(savedPackId)}
-							>
-								{savedPackId ? (
-									<>
-										<CheckCircle2 className="mr-2 size-4" />
-										Saved
-									</>
-								) : (
-									<>
-										<Save className="mr-2 size-4" />
-										Save Pack
-									</>
-								)}
-							</Button>
-
-							<CopyButton
-								copied={copiedKey === 'summary'}
-								onClick={() => onCopy('summary', pack.summary)}
-							/>
-						</div>
-					</div>
-				</CardHeader>
-			</Card>
-
-			<div className="grid gap-5">
+			{/* Assets */}
+			<div className="space-y-4">
 				{pack.assets.map(asset => (
 					<ContentAssetCard
 						key={asset.title}
@@ -1192,77 +1056,86 @@ function GeneratedContentPack({
 				))}
 			</div>
 
-			<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
-				<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
-					<CardTitle>Headline Options</CardTitle>
-				</CardHeader>
-
-				<CardContent className="space-y-3">
-					{pack.headlines.map(headline => (
-						<div
-							key={headline}
-							className="rounded-xl border bg-muted/20 px-4 py-3 text-sm font-medium"
+			{/* Headlines */}
+			<Card className="overflow-hidden border-white/10 bg-white/[0.03]">
+				<CardHeader className="border-b border-white/10 bg-white/[0.02] p-4">
+					<div className="flex items-center justify-between">
+						<CardTitle className="text-base">Headline options</CardTitle>
+						<Button
+							variant="outline"
+							size="sm"
+							onClick={() => onCopy('headlines', pack.headlines.join('\n'))}
 						>
-							{headline}
+							{copiedKey === 'headlines' ? (
+								<>
+									<ClipboardCheck className="mr-1.5 size-3.5" />
+									Copied
+								</>
+							) : (
+								<>
+									<Clipboard className="mr-1.5 size-3.5" />
+									Copy all
+								</>
+							)}
+						</Button>
+					</div>
+				</CardHeader>
+				<CardContent className="space-y-2 p-4">
+					{pack.headlines.map(h => (
+						<div
+							key={h}
+							className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5 text-sm"
+						>
+							{h}
 						</div>
 					))}
-
-					<Button
-						variant="outline"
-						onClick={() => onCopy('headlines', pack.headlines.join('\n'))}
-					>
-						{copiedKey === 'headlines' ? (
-							<ClipboardCheck className="mr-2 size-4" />
-						) : (
-							<Clipboard className="mr-2 size-4" />
-						)}
-						Copy Headlines
-					</Button>
 				</CardContent>
 			</Card>
 
-			<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
-				<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
-					<CardTitle>Hashtags</CardTitle>
-				</CardHeader>
-
-				<CardContent>
-					<div className="flex flex-wrap gap-2">
-						{pack.hashtags.map(hashtag => (
-							<Badge key={hashtag} variant="secondary">
-								{hashtag}
-							</Badge>
-						))}
+			{/* Hashtags */}
+			<Card className="overflow-hidden border-white/10 bg-white/[0.03]">
+				<CardHeader className="border-b border-white/10 bg-white/[0.02] p-4">
+					<div className="flex items-center justify-between">
+						<CardTitle className="text-base">Hashtags</CardTitle>
+						<Button
+							variant="outline"
+							size="sm"
+							onClick={() => onCopy('hashtags', pack.hashtags.join(' '))}
+						>
+							{copiedKey === 'hashtags' ? (
+								<>
+									<ClipboardCheck className="mr-1.5 size-3.5" />
+									Copied
+								</>
+							) : (
+								<>
+									<Clipboard className="mr-1.5 size-3.5" />
+									Copy
+								</>
+							)}
+						</Button>
 					</div>
-
-					<Button
-						className="mt-5"
-						variant="outline"
-						onClick={() => onCopy('hashtags', pack.hashtags.join(' '))}
-					>
-						{copiedKey === 'hashtags' ? (
-							<ClipboardCheck className="mr-2 size-4" />
-						) : (
-							<Clipboard className="mr-2 size-4" />
-						)}
-						Copy Hashtags
-					</Button>
+				</CardHeader>
+				<CardContent className="flex flex-wrap gap-2 p-4">
+					{pack.hashtags.map(tag => (
+						<Badge key={tag} variant="secondary">
+							{tag}
+						</Badge>
+					))}
 				</CardContent>
 			</Card>
 
-			<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
-				<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
-					<CardTitle>5-Day Posting Plan</CardTitle>
-					<p className="text-sm leading-6 text-muted-foreground">
-						One job can support multiple angles across the week.
-					</p>
+			{/* Weekly plan */}
+			<Card className="overflow-hidden border-white/10 bg-white/[0.03]">
+				<CardHeader className="border-b border-white/10 bg-white/[0.02] p-4">
+					<CardTitle className="text-base">5-day posting plan</CardTitle>
+					<p className="text-xs text-muted-foreground">One job, five angles.</p>
 				</CardHeader>
-
-				<CardContent className="space-y-4">
+				<CardContent className="space-y-3 p-4">
 					{pack.weeklyPlan.map(item => (
 						<div
 							key={item.day}
-							className="grid gap-3 rounded-2xl border p-4 md:grid-cols-[120px_180px_1fr]"
+							className="grid gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-4 md:grid-cols-[100px_160px_1fr]"
 						>
 							<p className="text-sm font-bold">{item.day}</p>
 							<p className="text-sm text-muted-foreground">{item.focus}</p>
@@ -1271,9 +1144,109 @@ function GeneratedContentPack({
 					))}
 				</CardContent>
 			</Card>
+
+			{/* Remix */}
+			<RemixControls remixHistory={remixHistory} onRemix={onRemix} />
 		</div>
 	);
 }
+
+// ─── Content asset card ───────────────────────────────────────────────────────
+
+function ContentAssetCard({
+	asset,
+	copied,
+	onCopy,
+}: {
+	asset: ContentAsset;
+	copied: boolean;
+	onCopy: () => void;
+}) {
+	return (
+		<Card className="overflow-hidden border-white/10 bg-white/[0.03]">
+			<CardHeader className="border-b border-white/10 bg-white/[0.02] p-4">
+				<div className="flex items-start justify-between gap-4">
+					<div>
+						<div className="mb-1.5 flex flex-wrap gap-2">
+							<Badge variant="outline">{asset.platform}</Badge>
+						</div>
+						<CardTitle className="text-base">{asset.title}</CardTitle>
+						<p className="mt-1 text-xs text-muted-foreground">
+							{asset.helperText}
+						</p>
+					</div>
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={onCopy}
+						className="shrink-0"
+					>
+						{copied ? (
+							<>
+								<ClipboardCheck className="mr-1.5 size-3.5" />
+								Copied
+							</>
+						) : (
+							<>
+								<Clipboard className="mr-1.5 size-3.5" />
+								Copy
+							</>
+						)}
+					</Button>
+				</div>
+			</CardHeader>
+			<CardContent className="p-4">
+				<p className="whitespace-pre-line text-sm leading-7">{asset.body}</p>
+			</CardContent>
+		</Card>
+	);
+}
+
+// ─── Remix controls ───────────────────────────────────────────────────────────
+
+function RemixControls({
+	remixHistory,
+	onRemix,
+}: {
+	remixHistory: ContentRemixAction[];
+	onRemix: (a: ContentRemixAction) => void;
+}) {
+	return (
+		<Card className="overflow-hidden border-white/10 bg-white/[0.03]">
+			<CardHeader className="border-b border-white/10 bg-white/[0.02] p-4">
+				<div className="flex items-center justify-between">
+					<div>
+						<CardTitle className="text-base">Remix this pack</CardTitle>
+						<p className="text-xs text-muted-foreground mt-0.5">
+							Refine without starting over.
+						</p>
+					</div>
+					{remixHistory.length > 0 && (
+						<Badge variant="secondary">{remixHistory.length} applied</Badge>
+					)}
+				</div>
+			</CardHeader>
+			<CardContent className="p-4">
+				<div className="grid gap-2 md:grid-cols-2">
+					{contentRemixActions.map(action => (
+						<button
+							key={action.id}
+							onClick={() => onRemix(action.id)}
+							className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-left transition-colors hover:bg-white/[0.06]"
+						>
+							<p className="text-sm font-medium">{action.label}</p>
+							<p className="mt-1 text-xs leading-5 text-muted-foreground">
+								{action.description}
+							</p>
+						</button>
+					))}
+				</div>
+			</CardContent>
+		</Card>
+	);
+}
+
+// ─── Score cards ──────────────────────────────────────────────────────────────
 
 function LocalProofScoreCard({
 	score,
@@ -1283,94 +1256,77 @@ function LocalProofScoreCard({
 	onImproveScore: () => void;
 }) {
 	return (
-		<Card className="overflow-hidden border-[#5B74FF]/30 bg-[linear-gradient(180deg,rgba(95,182,255,0.08)_0%,rgba(10,16,34,0.98)_38%,rgba(10,16,34,1)_100%)] shadow-[0_0_35px_rgba(91,116,255,0.14)]">
-			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
-				<div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+		<Card className="overflow-hidden border-[#5B74FF]/25 bg-[#5B74FF]/[0.05]">
+			<CardHeader className="border-b border-white/10 bg-white/[0.02] p-4">
+				<div className="flex items-center justify-between gap-4">
 					<div>
-						<Badge variant="secondary" className="mb-3">
+						<Badge variant="secondary" className="mb-2">
 							LocalProof Score
 						</Badge>
-
-						<CardTitle className="text-3xl">
+						<CardTitle className="text-2xl">
 							{score.total}/100 · {score.grade}
 						</CardTitle>
-
-						<p className="mt-2 text-sm leading-6 text-muted-foreground">
-							Scored for local trust, proof, clarity, CTA strength, and reuse
-							value.
+						<p className="mt-1 text-xs text-muted-foreground">
+							Local trust, proof, clarity, CTA strength, reuse value.
 						</p>
-
-						<Button className="mt-5" onClick={onImproveScore}>
-							<Wand2 className="mr-2 size-4" />
-							Improve Score
-						</Button>
 					</div>
+					<Button size="sm" onClick={onImproveScore}>
+						<Wand2 className="mr-1.5 size-3.5" />
+						Improve
+					</Button>
 				</div>
 			</CardHeader>
-
-			<CardContent className="space-y-5 p-5">
+			<CardContent className="space-y-4 p-4">
 				<div className="grid gap-3 md:grid-cols-2">
-					{score.factors.map(factor => (
+					{score.factors.map(f => (
 						<div
-							key={factor.label}
-							className="rounded-2xl border border-white/10 bg-white/[0.03] p-4"
+							key={f.label}
+							className="rounded-xl border border-white/10 bg-white/[0.03] p-3"
 						>
-							<div className="mb-2 flex items-center justify-between gap-3">
-								<p className="font-semibold">{factor.label}</p>
-
+							<div className="mb-1.5 flex items-center justify-between">
+								<p className="text-sm font-medium">{f.label}</p>
 								<Badge variant="outline">
-									{factor.score}/{factor.maxScore}
+									{f.score}/{f.maxScore}
 								</Badge>
 							</div>
-
-							<p className="text-sm leading-6 text-muted-foreground">
-								{factor.feedback}
+							<p className="text-xs leading-5 text-muted-foreground">
+								{f.feedback}
 							</p>
 						</div>
 					))}
 				</div>
-
-				<div className="grid gap-4 md:grid-cols-2">
-					<div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-						<p className="mb-3 font-semibold">What is working</p>
-
-						<div className="space-y-2">
-							{score.strengths.length > 0 ? (
-								score.strengths.map(item => (
-									<p
-										key={item}
-										className="text-sm leading-6 text-muted-foreground"
-									>
-										✓ {item}
-									</p>
-								))
-							) : (
-								<p className="text-sm leading-6 text-muted-foreground">
-									Generate or improve this pack to identify strengths.
+				<div className="grid gap-3 md:grid-cols-2">
+					<div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+						<p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+							Strengths
+						</p>
+						{score.strengths.length > 0 ? (
+							score.strengths.map(s => (
+								<p key={s} className="text-xs leading-5 text-muted-foreground">
+									✓ {s}
 								</p>
-							)}
-						</div>
+							))
+						) : (
+							<p className="text-xs text-muted-foreground">
+								Generate or improve to identify strengths.
+							</p>
+						)}
 					</div>
-
-					<div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-						<p className="mb-3 font-semibold">Improve next</p>
-
-						<div className="space-y-2">
-							{score.improvements.length > 0 ? (
-								score.improvements.map(item => (
-									<p
-										key={item}
-										className="text-sm leading-6 text-muted-foreground"
-									>
-										→ {item}
-									</p>
-								))
-							) : (
-								<p className="text-sm leading-6 text-muted-foreground">
-									This pack is already in strong shape.
+					<div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+						<p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+							Improve next
+						</p>
+						{score.improvements.length > 0 ? (
+							score.improvements.map(s => (
+								<p key={s} className="text-xs leading-5 text-muted-foreground">
+									→ {s}
 								</p>
-							)}
-						</div>
+							))
+						) : (
+							<p className="text-xs text-muted-foreground">
+								This pack is already in strong shape.
+							</p>
+						)}
 					</div>
 				</div>
 			</CardContent>
@@ -1384,89 +1340,40 @@ function ScoreUnavailableCard({
 	onImproveScore: () => void;
 }) {
 	return (
-		<Card className="overflow-hidden border-[#5B74FF]/20 bg-white/[0.04] shadow-sm backdrop-blur">
-			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
-				<div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-					<div>
-						<Badge variant="secondary" className="mb-3">
-							LocalProof Score
-						</Badge>
-
-						<CardTitle className="text-3xl">Not scored yet</CardTitle>
-
-						<p className="mt-2 text-sm leading-6 text-muted-foreground">
-							This pack was created before scoring was added. Improve it once to
-							create a scored version.
-						</p>
-
-						<Button className="mt-5" onClick={onImproveScore}>
-							<Wand2 className="mr-2 size-4" />
-							Improve Score
-						</Button>
-					</div>
-				</div>
-			</CardHeader>
-		</Card>
+		<div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+			<div>
+				<p className="text-sm font-medium">Not scored yet</p>
+				<p className="text-xs text-muted-foreground">
+					Improve once to generate a score.
+				</p>
+			</div>
+			<Button size="sm" onClick={onImproveScore}>
+				<Wand2 className="mr-1.5 size-3.5" />
+				Score it
+			</Button>
+		</div>
 	);
 }
 
-function ContentAssetCard({
-	asset,
-	copied,
-	onCopy,
+function SkillBadgesCard({
+	enabledContextItems,
 }: {
-	asset: ContentAsset;
-	copied: boolean;
-	onCopy: () => Promise<void>;
+	enabledContextItems: ContextItem[];
 }) {
+	const activeSkills = getActiveContentSkills(enabledContextItems);
+	if (activeSkills.length === 0) return null;
 	return (
-		<Card className="overflow-hidden border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
-			<CardHeader className="border-b border-white/10 bg-white/[0.03] p-5">
-				<div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
-					<div>
-						<div className="mb-2 flex flex-wrap items-center gap-2">
-							<Badge variant="outline">{asset.platform}</Badge>
-							<Badge variant="secondary">Ready to copy</Badge>
-						</div>
-
-						<CardTitle>{asset.title}</CardTitle>
-
-						<p className="mt-2 text-sm leading-6 text-muted-foreground">
-							{asset.helperText}
-						</p>
-					</div>
-
-					<CopyButton copied={copied} onClick={onCopy} />
-				</div>
-			</CardHeader>
-
-			<CardContent className="p-5">
-				<p className="whitespace-pre-line text-sm leading-7">{asset.body}</p>
-			</CardContent>
-		</Card>
-	);
-}
-
-function CopyButton({
-	copied,
-	onClick,
-}: {
-	copied: boolean;
-	onClick: () => void | Promise<void>;
-}) {
-	return (
-		<Button variant="outline" size="sm" onClick={onClick}>
-			{copied ? (
-				<>
-					<CheckCircle2 className="mr-2 size-4" />
-					Copied
-				</>
-			) : (
-				<>
-					<Clipboard className="mr-2 size-4" />
-					Copy
-				</>
-			)}
-		</Button>
+		<div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+			<p className="mb-2 text-xs font-medium text-muted-foreground">
+				Active brand rules applied
+			</p>
+			<div className="flex flex-wrap gap-1.5">
+				{activeSkills.map(s => (
+					<Badge key={s.id} variant="outline" className="text-xs">
+						✓ {s.title}
+					</Badge>
+				))}
+			</div>
+		</div>
 	);
 }

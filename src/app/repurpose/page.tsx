@@ -21,7 +21,7 @@ export default function RepurposePage() {
 								</Badge>
 
 								<h1 className="max-w-4xl text-4xl font-bold tracking-tight md:text-5xl">
-									Turn one saved content pack into fresh posts.
+									Get more from every job you&apos;ve already documented.
 								</h1>
 
 								<p className="mt-4 max-w-3xl text-sm leading-7 text-muted-foreground md:text-base">
@@ -33,13 +33,9 @@ export default function RepurposePage() {
 							<div className="flex flex-wrap gap-3">
 								<Button asChild>
 									<Link href="/posts">
-										Saved Packs
+										My Library
 										<ArrowRight className="ml-2 size-4" />
 									</Link>
-								</Button>
-
-								<Button variant="outline" asChild>
-									<Link href="/queue">Publishing Queue</Link>
 								</Button>
 							</div>
 						</div>

@@ -1,32 +1,25 @@
 import { JobContentGenerator } from '@/components/generate/job-content-generator';
 import { SiteFooter } from '@/components/marketing/site-footer';
 import { SiteHeader } from '@/components/marketing/site-header';
-import { Badge } from '@/components/ui/badge';
 
 export default function GeneratePage() {
 	return (
 		<main className="min-h-screen bg-background text-foreground">
 			<SiteHeader />
 
-			<section className="border-b border-white/10 bg-white/[0.02] px-6 py-16">
-				<div className="mx-auto max-w-5xl text-center">
-					<Badge variant="secondary" className="mb-5 rounded-full px-4 py-1.5">
-						Job-to-Content Pack
-					</Badge>
-
-					<h1 className="text-5xl font-bold tracking-tight md:text-6xl">
-						Turn one real job into a full content pack.
+			<section className="border-b border-white/10 bg-white/[0.02] px-6 py-10">
+				<div className="mx-auto max-w-7xl">
+					<h1 className="text-3xl font-bold tracking-tight md:text-4xl">
+						What job did you complete today?
 					</h1>
-
-					<p className="mx-auto mt-6 max-w-3xl text-lg leading-8 text-muted-foreground">
-						Describe what happened on a real job. LocalProof turns it into
-						ready-to-copy posts, scripts, FAQs, headlines, hashtags, and a
-						weekly posting plan.
+					<p className="mt-2 text-base leading-7 text-muted-foreground">
+						Describe the real work. LocalProof writes your Google post, Facebook
+						update, Instagram caption, video script, and more.
 					</p>
 				</div>
 			</section>
 
-			<section className="px-6 py-12">
+			<section className="px-6 py-10">
 				<JobContentGenerator />
 			</section>
 

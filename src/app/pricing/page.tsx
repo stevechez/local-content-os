@@ -1,169 +1,151 @@
 import Link from 'next/link';
-import { Check } from 'lucide-react';
-
+import { Check, ArrowRight } from 'lucide-react';
 import { SiteHeader } from '@/components/marketing/site-header';
+import { SiteFooter } from '@/components/marketing/site-footer';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 
-type Plan = {
-	name: string;
-	price: string;
-	priceNote?: string;
-	description: string;
-	cta: string;
-	featured?: boolean;
-	buttonVariant?: 'default' | 'outline';
-	features: string[];
-};
-
-const plans: Plan[] = [
+const plans = [
 	{
-		name: 'Free Early Access',
+		name: 'Free',
+		badge: 'Start here',
 		price: '$0',
-		priceNote: 'while in beta',
-		description:
-			'For testing the workflow and creating your first local content packs.',
-		cta: 'Start Free',
+		period: '',
+		description: 'Try it with a real job. No card required.',
 		features: [
-			'Create sample content packs',
-			'Generate from jobs, reviews, FAQs, and service notes',
-			'Try LocalProof Score',
-			'Save and review your early content packs',
+			'Generate content packs',
+			'Google, Facebook, Instagram, video',
+			'Headline and hashtag suggestions',
+			'5-day posting plan',
+			'Save up to 3 packs',
 		],
+		cta: 'Get started free',
+		href: '/signup',
+		highlighted: false,
 	},
 	{
 		name: 'Founder',
-		price: '$19/mo',
-		priceNote: 'planned founder price',
-		description:
-			'For one local business that wants a simple weekly content system.',
-		cta: 'Join Founder Access',
-		featured: true,
+		badge: 'Early access',
+		price: '$29',
+		period: '/mo',
+		description: 'For local businesses building a consistent content habit.',
 		features: [
-			'Turn real work into weekly content',
-			'Save, remix, and repurpose content packs',
-			'Use Context Vault and Content Skills',
-			'Build a reusable local proof library',
+			'Everything in Free',
+			'Unlimited saved packs',
+			'Context Vault (brand rules, offers, FAQs)',
+			'Remix and repurpose packs',
+			'LocalProof Score + improve',
+			'5-day weekly posting plans',
 		],
+		cta: 'Join as a Founder',
+		href: '/signup',
+		highlighted: true,
 	},
 	{
 		name: 'Agency',
-		price: 'Waitlist',
-		description:
-			'For freelancers and agencies creating local content for clients.',
-		cta: 'Join Agency Waitlist',
-		buttonVariant: 'outline',
+		badge: 'Waitlist',
+		price: 'Coming soon',
+		period: '',
+		description: 'For agencies managing content for multiple local clients.',
 		features: [
-			'Client-ready content packs',
-			'Reusable local content workflows',
-			'Repurpose old packs into new angles',
-			'Faster production for local client content',
+			'Multiple client workspaces',
+			'Shared content libraries',
+			'White-label output',
+			'Priority generation',
 		],
+		cta: 'Join the waitlist',
+		href: '/signup',
+		highlighted: false,
 	},
 ];
 
 export default function PricingPage() {
 	return (
-		<>
+		<main className="min-h-screen bg-background text-foreground">
 			<SiteHeader />
 
-			<main className="min-h-screen bg-background px-6 py-20">
-				<div className="mx-auto max-w-6xl">
-					<div className="mx-auto mb-12 max-w-3xl text-center">
-						<p className="mx-auto mb-4 inline-flex rounded-full border border-[#5B74FF]/30 bg-[#5B74FF]/10 px-4 py-2 text-sm font-medium text-[#C7D2FE]">
-							Early access pricing
-						</p>
-
-						<h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
-							Start turning real local work into trust-building content.
-						</h1>
-
-						<p className="mt-4 text-lg leading-8 text-muted-foreground">
-							LocalProof is in early access. Create a free account, test the
-							workflow, and help shape the content system before public billing
-							opens.
-						</p>
-					</div>
-
-					<div className="grid gap-6 md:grid-cols-3">
-						{plans.map(plan => (
-							<Card
-								key={plan.name}
-								className={
-									plan.featured
-										? 'relative overflow-hidden border-[#5B74FF]/70 bg-white/[0.05] shadow-[0_0_40px_rgba(91,116,255,0.18)]'
-										: 'bg-white/[0.03]'
-								}
-							>
-								<CardHeader>
-									<div className="flex items-center justify-between gap-3">
-										<CardTitle>{plan.name}</CardTitle>
-
-										{plan.featured ? (
-											<span className="rounded-full bg-[#5B74FF]/15 px-3 py-1 text-xs font-semibold text-[#9EB5FF]">
-												Best starting point
-											</span>
-										) : null}
-									</div>
-
-									<div>
-										<div className="text-3xl font-bold">{plan.price}</div>
-
-										{plan.priceNote ? (
-											<p className="mt-1 text-xs text-muted-foreground">
-												{plan.priceNote}
-											</p>
-										) : null}
-									</div>
-
-									<p className="text-sm leading-6 text-muted-foreground">
-										{plan.description}
-									</p>
-								</CardHeader>
-
-								<CardContent>
-									<ul className="space-y-3">
-										{plan.features.map(feature => (
-											<li
-												key={feature}
-												className="flex items-start gap-2 text-sm leading-6"
-											>
-												<Check className="mt-1 size-4 shrink-0 text-[#5FB6FF]" />
-												<span>{feature}</span>
-											</li>
-										))}
-									</ul>
-
-									<Button
-										asChild
-										className="mt-6 w-full"
-										variant={plan.buttonVariant ?? 'default'}
-									>
-										<Link href="/signup">{plan.cta}</Link>
-									</Button>
-								</CardContent>
-							</Card>
-						))}
-					</div>
-
-					<div className="mx-auto mt-10 max-w-2xl rounded-3xl border border-white/10 bg-white/[0.04] p-6 text-center">
-						<p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#5FB6FF]">
-							What happens after signup?
-						</p>
-
-						<p className="mt-3 text-sm leading-6 text-muted-foreground">
-							Create your account, confirm your email, complete a quick setup,
-							then land inside your LocalProof dashboard where you can generate
-							your first content pack.
-						</p>
-
-						<p className="mt-4 text-xs leading-5 text-muted-foreground">
-							Billing is not live yet. Early users can test the workflow now,
-							and founder pricing will be offered before public launch.
-						</p>
-					</div>
+			<section className="border-b border-white/10 bg-white/[0.02] px-6 py-20">
+				<div className="mx-auto max-w-3xl text-center">
+					<h1 className="text-4xl font-bold tracking-tight md:text-5xl">
+						Simple, honest pricing.
+					</h1>
+					<p className="mx-auto mt-4 max-w-xl text-lg text-muted-foreground">
+						Start free. Upgrade when it&apos;s working. No contracts, no hidden
+						fees.
+					</p>
 				</div>
-			</main>
-		</>
+			</section>
+
+			<section className="px-6 py-16">
+				<div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-3">
+					{plans.map(plan => (
+						<div
+							key={plan.name}
+							className={`relative flex flex-col rounded-2xl border p-6 ${
+								plan.highlighted
+									? 'border-[#5B74FF]/40 bg-[#5B74FF]/[0.06]'
+									: 'border-white/10 bg-white/[0.03]'
+							}`}
+						>
+							{plan.highlighted && (
+								<div className="absolute inset-x-0 top-0 h-px rounded-full bg-gradient-to-r from-transparent via-[#5B74FF]/60 to-transparent" />
+							)}
+
+							<div className="mb-5">
+								<div className="mb-3 flex items-center gap-2">
+									<span className="text-base font-bold">{plan.name}</span>
+									<Badge
+										variant={plan.highlighted ? 'default' : 'secondary'}
+										className="text-xs"
+									>
+										{plan.badge}
+									</Badge>
+								</div>
+
+								<div className="flex items-baseline gap-1">
+									<span className="text-3xl font-bold">{plan.price}</span>
+									{plan.period && (
+										<span className="text-sm text-muted-foreground">
+											{plan.period}
+										</span>
+									)}
+								</div>
+
+								<p className="mt-2 text-sm text-muted-foreground">
+									{plan.description}
+								</p>
+							</div>
+
+							<ul className="mb-6 flex-1 space-y-2.5">
+								{plan.features.map(f => (
+									<li key={f} className="flex items-start gap-2.5 text-sm">
+										<Check className="mt-0.5 size-4 shrink-0 text-[#5FB6FF]" />
+										{f}
+									</li>
+								))}
+							</ul>
+
+							<Button
+								asChild
+								variant={plan.highlighted ? 'default' : 'outline'}
+								className="w-full"
+							>
+								<Link href={plan.href}>
+									{plan.cta}
+									<ArrowRight className="ml-2 size-4" />
+								</Link>
+							</Button>
+						</div>
+					))}
+				</div>
+
+				<p className="mt-10 text-center text-sm text-muted-foreground">
+					Founder pricing is locked in for the life of your account. Early
+					supporters get the lowest rate we&apos;ll ever offer.
+				</p>
+			</section>
+
+			<SiteFooter />
+		</main>
 	);
 }

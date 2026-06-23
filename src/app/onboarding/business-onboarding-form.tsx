@@ -1,14 +1,13 @@
 'use client';
 
-import { useState } from 'react';
-import { CheckCircle2, Sparkles } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { ArrowRight, CheckCircle2, ChevronLeft, Sparkles } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
+import { Textarea } from '@/components/ui/textarea';
 import {
 	Select,
 	SelectContent,
@@ -16,7 +15,8 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
+
+const STORAGE_KEY = 'localproof-business-profile';
 
 type BusinessProfile = {
 	businessName: string;
@@ -30,7 +30,7 @@ type BusinessProfile = {
 	wordsToAvoid: string;
 };
 
-const initialProfile: BusinessProfile = {
+const emptyProfile: BusinessProfile = {
 	businessName: '',
 	industry: '',
 	serviceArea: '',
@@ -65,289 +65,376 @@ const tones = [
 	'Warm and personal',
 ];
 
+const steps = [
+	{ number: 1, label: 'Your business' },
+	{ number: 2, label: 'Voice & customers' },
+	{ number: 3, label: 'Done' },
+];
+
 export function BusinessOnboardingForm() {
-	const [profile, setProfile] = useState<BusinessProfile>(initialProfile);
+	const router = useRouter();
+	const [step, setStep] = useState(1);
+	const [profile, setProfile] = useState<BusinessProfile>(() => {
+		try {
+			const raw =
+				typeof window !== 'undefined'
+					? window.localStorage.getItem(STORAGE_KEY)
+					: null;
+			if (raw)
+				return {
+					...emptyProfile,
+					...(JSON.parse(raw) as Partial<BusinessProfile>),
+				};
+		} catch {
+			/* ignore */
+		}
+		return emptyProfile;
+	});
+	const [saving, setSaving] = useState(false);
 	const [saved, setSaved] = useState(false);
 
-	function updateField(field: keyof BusinessProfile, value: string) {
-		setProfile(current => ({
-			...current,
-			[field]: value,
-		}));
-
-		setSaved(false);
+	function update(field: keyof BusinessProfile, value: string) {
+		setProfile(prev => ({ ...prev, [field]: value }));
 	}
 
-	function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-		event.preventDefault();
+	function save() {
+		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+		window.dispatchEvent(new Event('localproof-business-profile-updated'));
+	}
 
-		localStorage.setItem(
-			'localproof-business-profile',
-			JSON.stringify(profile),
-		);
+	function handleNext() {
+		save();
+		setStep(prev => prev + 1);
+	}
 
+	function handleBack() {
+		setStep(prev => prev - 1);
+	}
+
+	async function handleFinish() {
+		setSaving(true);
+		save();
 		setSaved(true);
+		await new Promise(r => setTimeout(r, 600));
+		router.push('/generate');
 	}
 
-	return (
-		<div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[1fr_0.8fr]">
-			<Card className="border-white/10 bg-white/[0.04] shadow-sm backdrop-blur">
-				<CardHeader>
-					<CardTitle>Business Profile</CardTitle>
-					<p className="text-sm leading-6 text-muted-foreground">
-						Fill this out like you are briefing a content strategist. The better
-						the profile, the better the future AI output.
-					</p>
-				</CardHeader>
-
-				<CardContent>
-					<form onSubmit={handleSubmit} className="space-y-6">
-						<div className="grid gap-5 md:grid-cols-2">
-							<div className="space-y-2">
-								<Label htmlFor="businessName">Business name</Label>
-								<Input
-									id="businessName"
-									placeholder="Example: Coastline Garage Doors"
-									value={profile.businessName}
-									onChange={event =>
-										updateField('businessName', event.target.value)
-									}
-								/>
-							</div>
-
-							<div className="space-y-2">
-								<Label>Industry</Label>
-								<Select
-									value={profile.industry}
-									onValueChange={value => updateField('industry', value)}
-								>
-									<SelectTrigger>
-										<SelectValue placeholder="Select an industry" />
-									</SelectTrigger>
-
-									<SelectContent>
-										{industries.map(industry => (
-											<SelectItem key={industry} value={industry}>
-												{industry}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							</div>
-						</div>
-
-						<div className="grid gap-5 md:grid-cols-2">
-							<div className="space-y-2">
-								<Label htmlFor="serviceArea">Service area</Label>
-								<Input
-									id="serviceArea"
-									placeholder="Example: Aptos, Santa Cruz, Capitola"
-									value={profile.serviceArea}
-									onChange={event =>
-										updateField('serviceArea', event.target.value)
-									}
-								/>
-							</div>
-
-							<div className="space-y-2">
-								<Label>Brand tone</Label>
-								<Select
-									value={profile.brandTone}
-									onValueChange={value => updateField('brandTone', value)}
-								>
-									<SelectTrigger>
-										<SelectValue placeholder="Select a tone" />
-									</SelectTrigger>
-
-									<SelectContent>
-										{tones.map(tone => (
-											<SelectItem key={tone} value={tone}>
-												{tone}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							</div>
-						</div>
-
-						<div className="space-y-2">
-							<Label htmlFor="mainServices">Main services</Label>
-							<Textarea
-								id="mainServices"
-								placeholder="Example: Broken spring replacement, opener repair, garage door installation, noisy door repair, emergency service..."
-								className="min-h-28"
-								value={profile.mainServices}
-								onChange={event =>
-									updateField('mainServices', event.target.value)
-								}
-							/>
-						</div>
-
-						<div className="space-y-2">
-							<Label htmlFor="targetCustomer">Target customer</Label>
-							<Textarea
-								id="targetCustomer"
-								placeholder="Example: Homeowners in Santa Cruz County who need fast, trustworthy repair without feeling pressured or oversold."
-								className="min-h-24"
-								value={profile.targetCustomer}
-								onChange={event =>
-									updateField('targetCustomer', event.target.value)
-								}
-							/>
-						</div>
-
-						<div className="grid gap-5 md:grid-cols-2">
-							<div className="space-y-2">
-								<Label htmlFor="preferredCta">Preferred call to action</Label>
-								<Input
-									id="preferredCta"
-									placeholder="Example: Call today for local service"
-									value={profile.preferredCta}
-									onChange={event =>
-										updateField('preferredCta', event.target.value)
-									}
-								/>
-							</div>
-
-							<div className="space-y-2">
-								<Label htmlFor="website">Website</Label>
-								<Input
-									id="website"
-									placeholder="Example: https://example.com"
-									value={profile.website}
-									onChange={event => updateField('website', event.target.value)}
-								/>
-							</div>
-						</div>
-
-						<div className="space-y-2">
-							<Label htmlFor="wordsToAvoid">Words or phrases to avoid</Label>
-							<Textarea
-								id="wordsToAvoid"
-								placeholder="Example: cheap, guru, viral, hustle, unbeatable, guaranteed..."
-								className="min-h-20"
-								value={profile.wordsToAvoid}
-								onChange={event =>
-									updateField('wordsToAvoid', event.target.value)
-								}
-							/>
-						</div>
-
-						<div className="flex flex-col gap-3 border-t pt-6 sm:flex-row sm:items-center sm:justify-between">
-							<Button type="submit" size="lg">
-								<Sparkles className="mr-2 size-4" />
-								Save Business Profile
-							</Button>
-
-							{saved ? (
-								<div className="flex items-center gap-2 text-sm font-medium">
-									<CheckCircle2 className="size-4" />
-									Profile saved locally
-								</div>
-							) : null}
-						</div>
-					</form>
-				</CardContent>
-			</Card>
-
-			<BusinessProfilePreview profile={profile} />
-		</div>
+	const step1Ready = Boolean(
+		profile.businessName.trim() &&
+		profile.industry &&
+		profile.serviceArea.trim(),
 	);
-}
 
-function BusinessProfilePreview({ profile }: { profile: BusinessProfile }) {
-	const hasProfile =
-		profile.businessName ||
-		profile.industry ||
-		profile.serviceArea ||
-		profile.mainServices ||
-		profile.targetCustomer ||
-		profile.brandTone ||
-		profile.preferredCta;
+	const step2Ready = Boolean(profile.mainServices.trim() && profile.brandTone);
 
 	return (
-		<div className="lg:sticky lg:top-24 lg:self-start">
-			<Card className="overflow-hidden shadow-sm">
-				<CardHeader className="border-b bg-foreground text-background">
-					<div className="flex items-center justify-between gap-4">
-						<CardTitle>AI Memory Preview</CardTitle>
-						<Badge variant="secondary">Draft</Badge>
+		<div className="mx-auto max-w-2xl">
+			{/* Progress indicator */}
+			<div className="mb-10 flex items-center gap-0">
+				{steps.map((s, i) => (
+					<div
+						key={s.number}
+						className="flex items-center flex-1 last:flex-none"
+					>
+						<div className="flex flex-col items-center">
+							<div
+								className={`flex size-8 items-center justify-center rounded-full border-2 transition-colors ${
+									step > s.number
+										? 'border-[#5B74FF] bg-[#5B74FF] text-white'
+										: step === s.number
+											? 'border-[#5B74FF] bg-transparent text-[#5B74FF]'
+											: 'border-white/20 bg-transparent text-muted-foreground'
+								}`}
+							>
+								{step > s.number ? (
+									<CheckCircle2 className="size-4" />
+								) : (
+									<span className="text-xs font-semibold">{s.number}</span>
+								)}
+							</div>
+							<span
+								className={`mt-1.5 text-xs font-medium ${step === s.number ? 'text-foreground' : 'text-muted-foreground'}`}
+							>
+								{s.label}
+							</span>
+						</div>
+						{i < steps.length - 1 && (
+							<div
+								className={`mx-3 h-px flex-1 mb-5 transition-colors ${step > s.number ? 'bg-[#5B74FF]/40' : 'bg-white/10'}`}
+							/>
+						)}
+					</div>
+				))}
+			</div>
+
+			{/* Step 1 — Your business */}
+			{step === 1 && (
+				<div className="space-y-6">
+					<div>
+						<h2 className="text-2xl font-bold tracking-tight">
+							Tell us about your business
+						</h2>
+						<p className="mt-2 text-sm text-muted-foreground">
+							This shapes every content pack LocalProof generates for you.
+						</p>
 					</div>
 
-					<p className="text-sm leading-6 text-background/70">
-						This is the context LocalProof will use when generating future
-						content.
-					</p>
-				</CardHeader>
+					<div className="space-y-5 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+						<div className="space-y-2">
+							<Label htmlFor="businessName">Business name</Label>
+							<Input
+								id="businessName"
+								placeholder="e.g. Coastline Garage Doors"
+								value={profile.businessName}
+								onChange={e => update('businessName', e.target.value)}
+								autoFocus
+							/>
+						</div>
 
-				<CardContent className="space-y-5 p-6">
-					{!hasProfile ? (
-						<div className="rounded-2xl border bg-muted/30 p-5">
-							<p className="text-sm leading-7 text-muted-foreground">
-								Start filling out your business profile. The preview will update
-								as you go.
+						<div className="space-y-2">
+							<Label>Industry</Label>
+							<Select
+								value={profile.industry}
+								onValueChange={v => update('industry', v)}
+							>
+								<SelectTrigger>
+									<SelectValue placeholder="What kind of business?" />
+								</SelectTrigger>
+								<SelectContent>
+									{industries.map(i => (
+										<SelectItem key={i} value={i}>
+											{i}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+
+						<div className="space-y-2">
+							<Label htmlFor="serviceArea">Where do you work?</Label>
+							<Input
+								id="serviceArea"
+								placeholder="e.g. Aptos, Santa Cruz, Capitola"
+								value={profile.serviceArea}
+								onChange={e => update('serviceArea', e.target.value)}
+							/>
+							<p className="text-xs text-muted-foreground">
+								City or region — this makes every post feel local.
 							</p>
 						</div>
-					) : (
-						<>
-							<PreviewItem
-								label="Business"
-								value={profile.businessName || 'Not set yet'}
+
+						<div className="space-y-2">
+							<Label htmlFor="website">
+								Website{' '}
+								<span className="text-muted-foreground">(optional)</span>
+							</Label>
+							<Input
+								id="website"
+								placeholder="e.g. https://coastlinegarage.com"
+								value={profile.website}
+								onChange={e => update('website', e.target.value)}
 							/>
+						</div>
+					</div>
 
-							<PreviewItem
-								label="Industry"
-								value={profile.industry || 'Not set yet'}
-							/>
+					<Button
+						size="lg"
+						className="w-full"
+						onClick={handleNext}
+						disabled={!step1Ready}
+					>
+						Continue
+						<ArrowRight className="ml-2 size-4" />
+					</Button>
 
-							<PreviewItem
-								label="Service area"
-								value={profile.serviceArea || 'Not set yet'}
-							/>
-
-							<Separator />
-
-							<PreviewItem
-								label="Services"
-								value={profile.mainServices || 'Not set yet'}
-							/>
-
-							<PreviewItem
-								label="Target customer"
-								value={profile.targetCustomer || 'Not set yet'}
-							/>
-
-							<Separator />
-
-							<PreviewItem
-								label="Tone"
-								value={profile.brandTone || 'Not set yet'}
-							/>
-
-							<PreviewItem
-								label="CTA"
-								value={profile.preferredCta || 'Not set yet'}
-							/>
-
-							<PreviewItem
-								label="Avoid"
-								value={profile.wordsToAvoid || 'No restrictions yet'}
-							/>
-						</>
+					{!step1Ready && (
+						<p className="text-center text-xs text-muted-foreground">
+							Fill in business name, industry, and location to continue
+						</p>
 					)}
-				</CardContent>
-			</Card>
+				</div>
+			)}
+
+			{/* Step 2 — Voice & customers */}
+			{step === 2 && (
+				<div className="space-y-6">
+					<div>
+						<h2 className="text-2xl font-bold tracking-tight">
+							How do you talk to customers?
+						</h2>
+						<p className="mt-2 text-sm text-muted-foreground">
+							This shapes your brand voice across every post LocalProof writes.
+						</p>
+					</div>
+
+					<div className="space-y-5 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+						<div className="space-y-2">
+							<Label htmlFor="mainServices">What services do you offer?</Label>
+							<Textarea
+								id="mainServices"
+								placeholder="e.g. Broken spring replacement, opener repair, new door installation, emergency service, noisy door fix"
+								className="min-h-24 resize-none"
+								value={profile.mainServices}
+								onChange={e => update('mainServices', e.target.value)}
+								autoFocus
+							/>
+						</div>
+
+						<div className="space-y-2">
+							<Label>Brand tone</Label>
+							<Select
+								value={profile.brandTone}
+								onValueChange={v => update('brandTone', v)}
+							>
+								<SelectTrigger>
+									<SelectValue placeholder="How do you sound?" />
+								</SelectTrigger>
+								<SelectContent>
+									{tones.map(t => (
+										<SelectItem key={t} value={t}>
+											{t}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+
+						<div className="space-y-2">
+							<Label htmlFor="targetCustomer">
+								Who is your ideal customer?{' '}
+								<span className="text-muted-foreground">(optional)</span>
+							</Label>
+							<Textarea
+								id="targetCustomer"
+								placeholder="e.g. Homeowners in Santa Cruz County who need fast, trustworthy repair without feeling pressured"
+								className="min-h-20 resize-none"
+								value={profile.targetCustomer}
+								onChange={e => update('targetCustomer', e.target.value)}
+							/>
+						</div>
+
+						<div className="space-y-2">
+							<Label htmlFor="preferredCta">
+								How do you want customers to reach you?{' '}
+								<span className="text-muted-foreground">(optional)</span>
+							</Label>
+							<Input
+								id="preferredCta"
+								placeholder="e.g. Call us today, Book online, Text us for a free quote"
+								value={profile.preferredCta}
+								onChange={e => update('preferredCta', e.target.value)}
+							/>
+						</div>
+
+						<div className="space-y-2">
+							<Label htmlFor="wordsToAvoid">
+								Words to avoid{' '}
+								<span className="text-muted-foreground">(optional)</span>
+							</Label>
+							<Input
+								id="wordsToAvoid"
+								placeholder="e.g. cheap, guru, viral, guaranteed, hustle"
+								value={profile.wordsToAvoid}
+								onChange={e => update('wordsToAvoid', e.target.value)}
+							/>
+						</div>
+					</div>
+
+					<div className="flex gap-3">
+						<Button variant="outline" size="lg" onClick={handleBack}>
+							<ChevronLeft className="mr-1.5 size-4" />
+							Back
+						</Button>
+						<Button
+							size="lg"
+							className="flex-1"
+							onClick={handleNext}
+							disabled={!step2Ready}
+						>
+							Continue
+							<ArrowRight className="ml-2 size-4" />
+						</Button>
+					</div>
+
+					{!step2Ready && (
+						<p className="text-center text-xs text-muted-foreground">
+							Add your services and pick a tone to continue
+						</p>
+					)}
+				</div>
+			)}
+
+			{/* Step 3 — Done */}
+			{step === 3 && (
+				<div className="space-y-6 text-center">
+					<div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-[#5B74FF]/15">
+						<CheckCircle2 className="size-8 text-[#5B74FF]" />
+					</div>
+
+					<div>
+						<h2 className="text-2xl font-bold tracking-tight">
+							{profile.businessName || 'Your business'} is set up.
+						</h2>
+						<p className="mt-2 text-sm text-muted-foreground">
+							LocalProof now knows how to write in your voice, for your area,
+							for your customers.
+						</p>
+					</div>
+
+					{/* Profile summary */}
+					<div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-left space-y-3">
+						<SummaryRow label="Business" value={profile.businessName} />
+						<SummaryRow label="Industry" value={profile.industry} />
+						<SummaryRow label="Area" value={profile.serviceArea} />
+						<SummaryRow label="Tone" value={profile.brandTone} />
+						{profile.preferredCta && (
+							<SummaryRow label="CTA" value={profile.preferredCta} />
+						)}
+					</div>
+
+					<div className="space-y-3">
+						<Button
+							size="lg"
+							className="w-full"
+							onClick={handleFinish}
+							disabled={saving}
+						>
+							{saved ? (
+								<>
+									<CheckCircle2 className="mr-2 size-4" />
+									Saved — taking you to Generate...
+								</>
+							) : saving ? (
+								<>Saving...</>
+							) : (
+								<>
+									<Sparkles className="mr-2 size-4" />
+									Generate my first content pack
+								</>
+							)}
+						</Button>
+
+						<button
+							onClick={handleBack}
+							className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors"
+						>
+							← Go back and edit
+						</button>
+					</div>
+				</div>
+			)}
 		</div>
 	);
 }
 
-function PreviewItem({ label, value }: { label: string; value: string }) {
+function SummaryRow({ label, value }: { label: string; value: string }) {
+	if (!value) return null;
 	return (
-		<div>
-			<p className="mb-1 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+		<div className="flex items-start gap-3">
+			<span className="min-w-[72px] text-xs font-semibold uppercase tracking-widest text-muted-foreground pt-0.5">
 				{label}
-			</p>
-			<p className="text-sm leading-7">{value}</p>
+			</span>
+			<span className="text-sm leading-6">{value}</span>
 		</div>
 	);
 }
